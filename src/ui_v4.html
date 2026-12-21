@@ -1,0 +1,1918 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>萨传修图水印助手</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232c2a27'/%3E%3Cstop offset='1' stop-color='%23171614'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23m)' stroke='%2344403a' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23d9352b'/%3E%3C/svg%3E">
+<style>
+  :root {
+    /* Leica Black Anodized Aluminum Chassis */
+    --bg-stageOuter: #131211;
+    --bg-stageCenter: #23211e;
+    --chassis-top: #262421;
+    --chassis-bot: #1d1b18;
+    --deck-grad: linear-gradient(180deg, #272522 0%, #1e1c19 100%);
+    --well-bg: #121110;
+    --well-lcd: #0f110f;
+    --well-shadow: inset 0 1.5px 3.5px rgba(0,0,0,0.88), 0 1px 0 rgba(255,255,255,0.055);
+    --lcd-shadow: inset 0 2px 6px rgba(0,0,0,0.9), 0 1px 0 rgba(255,255,255,0.065);
+    --seam-dark: #0d0c0b;
+    --seam-light: rgba(255, 255, 255, 0.065);
+    --divider: #2d2a26;
+
+    /* Physical Keycaps */
+    --key-grad: linear-gradient(180deg, #2f2c28 0%, #23211e 100%);
+    --key-hover: linear-gradient(180deg, #38342f 0%, #2a2723 100%);
+    --key-border: #11100f;
+    --key-shadow: 0 1.5px 3px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.09);
+
+    /* Active Silver-Titanium Keycap */
+    --cap-silver: linear-gradient(180deg, #eae5dc 0%, #c8c1b4 100%);
+    --cap-silver-hover: linear-gradient(180deg, #f4f0e8 0%, #d4cdc0 100%);
+    --cap-silver-ink: #171614;
+    --cap-silver-shadow: 0 2px 5px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.9);
+
+    /* Gunmetal Anodized Fader Block */
+    --thumb-grad: linear-gradient(180deg, #49453f 0%, #302d29 52%, #24221f 100%);
+    --thumb-hover: linear-gradient(180deg, #5a554e 0%, #3c3833 52%, #2d2a26 100%);
+    --thumb-line: #b8b1a5;
+    --thumb-border: #0b0a09;
+    --thumb-top: rgba(255,255,255,0.22);
+
+    /* Typography & Accents */
+    --ink: #e5e0d6;
+    --ink-sub: #b5afa4;
+    --ink-dim: #857f75;
+    --leica-red: #de352a;
+    --amber: #df9646;
+    --amber-dim: rgba(223, 150, 70, 0.18);
+    --mono: "Consolas", "Cascadia Mono", "SFMono-Regular", monospace;
+    --sans: "Microsoft YaHei UI", "Segoe UI", -apple-system, sans-serif;
+  }
+
+  /* Leica Silver Chrome Chassis (Daytime Comfort Mode) */
+  html.light {
+    --bg-stageOuter: #d6d1c7;
+    --bg-stageCenter: #e8e4db;
+    --chassis-top: #efece4;
+    --chassis-bot: #e2ded4;
+    --deck-grad: linear-gradient(180deg, #f0ede6 0%, #e1ddd3 100%);
+    --well-bg: #d1ccc1;
+    --well-lcd: #181a18;
+    --well-shadow: inset 0 1.5px 3px rgba(0,0,0,0.22), 0 1px 0 rgba(255,255,255,0.75);
+    --lcd-shadow: inset 0 2px 6px rgba(0,0,0,0.85), 0 1px 0 rgba(255,255,255,0.85);
+    --seam-dark: #b5afa3;
+    --seam-light: rgba(255, 255, 255, 0.8);
+    --divider: #cfcac0;
+
+    --key-grad: linear-gradient(180deg, #f7f5ef 0%, #e5e1d7 100%);
+    --key-hover: linear-gradient(180deg, #ffffff 0%, #ece8de 100%);
+    --key-border: #b8b2a6;
+    --key-shadow: 0 1.5px 2.5px rgba(0,0,0,0.12), inset 0 1px 0 #ffffff;
+
+    --cap-silver: linear-gradient(180deg, #2e2c28 0%, #1d1b18 100%);
+    --cap-silver-hover: linear-gradient(180deg, #3a3732 0%, #252320 100%);
+    --cap-silver-ink: #f5f2ea;
+    --cap-silver-shadow: 0 2px 5px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.18);
+
+    --thumb-grad: linear-gradient(180deg, #f2eee6 0%, #cbc5b8 55%, #b2aba0 100%);
+    --thumb-hover: linear-gradient(180deg, #ffffff 0%, #dad4c8 55%, #c2bbb0 100%);
+    --thumb-line: #2a2825;
+    --thumb-border: #8a8478;
+    --thumb-top: rgba(255,255,255,0.9);
+
+    --ink: #22201d;
+    --ink-sub: #524e47;
+    --ink-dim: #7a746a;
+    --leica-red: #cc291f;
+    --amber: #b86a1c;
+    --amber-dim: rgba(184, 106, 28, 0.16);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-stageOuter);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .ico { width: 13px; height: 13px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Main Chassis Grid */
+  .app-shell {
+    display: grid;
+    grid-template-columns: 326px 1fr;
+    grid-template-rows: 1fr 48px;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Left Machined Aluminum Console */
+  .sidebar {
+    grid-row: 1 / 2;
+    background: linear-gradient(180deg, var(--chassis-top) 0%, var(--chassis-bot) 100%);
+    border-right: 1px solid var(--seam-dark);
+    box-shadow: inset -1px 0 0 var(--seam-light);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .brand-bar {
+    height: 44px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--seam-dark);
+    box-shadow: 0 1px 0 var(--seam-light);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .brand-left { display: flex; align-items: center; gap: 8px; }
+  .leica-jewel {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff6b61 0%, #de352a 55%, #961b13 100%);
+    border: 1px solid rgba(0,0,0,0.6);
+    box-shadow: 0 0 7px rgba(222, 53, 42, 0.55), inset 0 1px 1px rgba(255,255,255,0.45);
+  }
+  .brand-name {
+    font-family: var(--mono); font-size: 12.5px; font-weight: 800;
+    letter-spacing: 1.6px; color: var(--ink);
+    text-shadow: 0 1px 0 rgba(0,0,0,0.35);
+  }
+  html.light .brand-name { text-shadow: 0 1px 0 rgba(255,255,255,0.8); }
+  .brand-ver {
+    font-family: var(--mono); font-size: 10px; color: var(--ink-dim);
+    padding: 1px 5px; border-radius: 3px; background: var(--well-bg);
+    box-shadow: var(--well-shadow);
+  }
+
+  /* Recessed Hardware Tab Well */
+  .tab-well-wrap {
+    padding: 9px 12px 8px;
+    border-bottom: 1px solid var(--seam-dark);
+    box-shadow: 0 1px 0 var(--seam-light);
+    flex-shrink: 0;
+  }
+  .tab-well {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: var(--well-bg);
+    padding: 3.5px;
+    border-radius: 6px;
+    box-shadow: var(--well-shadow);
+  }
+  .ctab {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--ink-dim);
+    padding: 5.5px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    transition: color .12s, background .12s;
+  }
+  .ctab:hover { color: var(--ink); }
+  .ctab-pip { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+  .ctab.active {
+    background: var(--key-hover);
+    border-color: var(--key-border);
+    color: var(--ink);
+    box-shadow: var(--key-shadow);
+  }
+  .ctab.active .ctab-pip {
+    background: var(--amber);
+    box-shadow: 0 0 5px var(--amber);
+  }
+
+  .tab-body {
+    flex: 1;
+    overflow-y: auto;
+    display: none;
+    flex-direction: column;
+  }
+  .tab-body.active { display: flex; }
+  .tab-body::-webkit-scrollbar { width: 4px; }
+  .tab-body::-webkit-scrollbar-thumb { background: rgba(150,145,135,0.28); border-radius: 99px; }
+
+  /* Recessed Camera Shoulder LCD Screen */
+  .lcd-wrap {
+    padding: 10px 12px 6px;
+    flex-shrink: 0;
+  }
+  .lcd-screen {
+    background: var(--well-lcd);
+    border: 1px solid #080908;
+    border-radius: 7px;
+    padding: 7px 10px 6px;
+    box-shadow: var(--lcd-shadow);
+    position: relative;
+    overflow: hidden;
+  }
+  .lcd-screen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(165deg, rgba(255,255,255,0.045) 0%, transparent 38%);
+  }
+  .lcd-top {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 4px;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.6px;
+    color: #8f968e;
+  }
+  .lcd-tele { color: #e29b4b; font-weight: 700; }
+  .lcd-reset {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 3px;
+    color: #b8bfb6;
+    font-family: var(--mono); font-size: 9.5px;
+    padding: 1px 6px; cursor: pointer;
+    transition: all .12s;
+  }
+  .lcd-reset:hover { color: #fff; border-color: #e29b4b; background: rgba(226,155,75,0.18); }
+  #histCanvas { width: 100%; height: 42px; display: block; }
+
+  /* Hardware Console Sections */
+  .sec {
+    padding: 10px 12px 11px;
+    border-bottom: 1px solid var(--seam-dark);
+    box-shadow: 0 1px 0 var(--seam-light);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sec:last-child { border-bottom: none; box-shadow: none; }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; }
+  .sec-head.collapsible { cursor: pointer; }
+  .sec-title {
+    font-family: var(--mono); font-size: 10px; font-weight: 700;
+    letter-spacing: 1.1px; color: var(--ink-dim); text-transform: uppercase;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .sec-title b { color: var(--ink); font-family: var(--sans); font-weight: 600; font-size: 12px; letter-spacing: 0.2px; }
+  .chev { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); transition: transform .15s; }
+  .sec.collapsed .sec-content { display: none; }
+  .sec.collapsed .chev { transform: rotate(-90deg); }
+  .sec-content { display: flex; flex-direction: column; gap: 9px; margin-top: 1px; }
+
+  /* Pure Monochrome Leica Preset Keycaps (No Rainbow Dots!) */
+  .preset-tray {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    background: var(--well-bg);
+    padding: 5px;
+    border-radius: 6px;
+    box-shadow: var(--well-shadow);
+  }
+  .pbtn {
+    background: var(--key-grad);
+    border: 1px solid var(--key-border);
+    border-radius: 4px;
+    box-shadow: var(--key-shadow);
+    color: var(--ink-sub);
+    padding: 6px 4px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    transition: transform .08s, filter .12s, color .12s;
+  }
+  .pbtn:hover { background: var(--key-hover); color: var(--ink); }
+  .pbtn:active { transform: translateY(1px); }
+  .pbtn.active {
+    background: var(--cap-silver);
+    color: var(--cap-silver-ink);
+    font-weight: 700;
+    box-shadow: var(--cap-silver-shadow);
+  }
+  .pbtn.active::before {
+    content: ""; width: 4.5px; height: 4.5px; border-radius: 50%;
+    background: var(--leica-red);
+    box-shadow: 0 0 4px var(--leica-red);
+    flex-shrink: 0;
+  }
+
+  /* Custom Presets Bar */
+  .custom-preset-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+    margin-top: 2px;
+  }
+  .cp-chip {
+    background: var(--well-bg);
+    border: 1px solid var(--divider);
+    border-radius: 4px;
+    box-shadow: var(--well-shadow);
+    color: var(--ink-sub);
+    font-size: 11px;
+    padding: 3px 7px;
+    display: inline-flex; align-items: center; gap: 5px;
+    cursor: pointer;
+    transition: border-color .12s, color .12s;
+  }
+  .cp-chip:hover { border-color: var(--amber); color: var(--ink); }
+  .cp-del {
+    color: var(--ink-dim); font-family: var(--mono); font-size: 11px;
+    line-height: 1; padding: 0 2px; border-radius: 2px;
+  }
+  .cp-del:hover { color: var(--leica-red); background: rgba(222,53,42,0.14); }
+  .cp-add {
+    background: transparent; border: 1px dashed var(--line-strong, #47443e);
+    border-radius: 4px; color: var(--ink-dim);
+    font-size: 11px; padding: 3px 8px; cursor: pointer;
+    transition: all .12s;
+  }
+  .cp-add:hover { border-color: var(--amber); color: var(--amber); }
+  .cp-input-row { display: none; gap: 5px; margin-top: 4px; }
+  .cp-input-row.open { display: flex; }
+
+  /* Tactile Micro Toggle Switches in Section Headers */
+  .sec-tools { display: flex; align-items: center; gap: 5px; }
+  .mini-flag {
+    background: var(--key-grad);
+    border: 1px solid var(--key-border);
+    border-radius: 3.5px;
+    box-shadow: var(--key-shadow);
+    color: var(--ink-dim);
+    padding: 2.5px 7px;
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4.5px;
+    transition: all .1s;
+  }
+  .mini-flag:hover { color: var(--ink); background: var(--key-hover); }
+  .mini-flag:active { transform: translateY(1px); }
+  .mini-flag.on { color: var(--ink); }
+  .flag-dot {
+    width: 5.5px; height: 5.5px; border-radius: 50%;
+    background: var(--well-bg);
+    box-shadow: inset 0 1px 1px rgba(0,0,0,0.6);
+  }
+  .mini-flag.on .flag-dot {
+    background: var(--leica-red);
+    box-shadow: 0 0 5px var(--leica-red);
+  }
+
+  /* Recessed Fader Channels + Dark Gunmetal Anodized Blade Sliders (No "White Teeth"!) */
+  .dial-row {
+    display: grid;
+    grid-template-columns: 56px 1fr 44px;
+    align-items: center;
+    gap: 9px;
+  }
+  .dial-name { font-size: 12px; color: var(--ink-sub); }
+  .dial-val {
+    font-family: var(--mono); font-size: 11px; color: var(--ink-sub);
+    text-align: right; font-variant-numeric: tabular-nums;
+    background: var(--well-bg);
+    padding: 1.5px 6px;
+    border-radius: 3.5px;
+    box-shadow: var(--well-shadow);
+  }
+  .dial-val.modified { color: var(--amber); font-weight: 700; }
+
+  input[type="range"].dial {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 7px;
+    border-radius: 3.5px;
+    background: var(--well-bg);
+    box-shadow: var(--well-shadow);
+    cursor: pointer;
+    outline: none;
+  }
+  input[type="range"].dial::-webkit-slider-runnable-track {
+    height: 7px;
+    border-radius: 3.5px;
+    background: transparent;
+  }
+  input[type="range"].dial::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 10px;
+    height: 15px;
+    margin-top: -4px;
+    border-radius: 2.5px;
+    border: 1px solid var(--thumb-border);
+    background-image:
+      linear-gradient(90deg, transparent 4px, var(--thumb-line) 4px, var(--thumb-line) 5px, transparent 5px),
+      var(--thumb-grad);
+    background-size: 100% 8px, 100% 100%;
+    background-position: center, center;
+    background-repeat: no-repeat;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.6), inset 0 1px 0 var(--thumb-top);
+    transition: transform .08s;
+  }
+  input[type="range"].dial:hover::-webkit-slider-thumb {
+    background-image:
+      linear-gradient(90deg, transparent 4px, #df9646 4px, #df9646 5px, transparent 5px),
+      var(--thumb-hover);
+    transform: scaleY(1.06);
+  }
+  /* Modified from zero -> engraved Leica red hairline */
+  input[type="range"].dial.is-mod::-webkit-slider-thumb {
+    background-image:
+      linear-gradient(90deg, transparent 3.5px, #de352a 3.5px, #de352a 5.5px, transparent 5.5px),
+      var(--thumb-grad);
+  }
+
+  /* Recessed Anodized Color-Spectrum Grooves */
+  input[type="range"].dial.spec-temp {
+    background: linear-gradient(90deg, #355c87 0%, #4f4c46 50%, #a86b28 100%) !important;
+  }
+  input[type="range"].dial.spec-tint {
+    background: linear-gradient(90deg, #356e4d 0%, #4f4c46 50%, #8f3f6c 100%) !important;
+  }
+  input[type="range"].dial.spec-vib {
+    background: linear-gradient(90deg, #4f4c46 0%, #7d6b4d 45%, #ad682b 76%, #ab3f35 100%) !important;
+  }
+
+  .disabled-block { opacity: 0.32; pointer-events: none; }
+
+  /* Sunken Fields & Physical Beveled Buttons */
+  .row { display: flex; align-items: center; gap: 6px; }
+  .row-lbl { font-size: 11.5px; color: var(--ink-dim); width: 34px; flex-shrink: 0; }
+  .field {
+    flex: 1; min-width: 0;
+    background: var(--well-bg);
+    border: 1px solid var(--seam-dark);
+    border-radius: 4px;
+    box-shadow: var(--well-shadow);
+    color: var(--ink);
+    padding: 5.5px 8px;
+    font-size: 12px; font-family: var(--sans);
+    outline: none; user-select: text;
+  }
+  .field:focus { border-color: var(--amber); }
+  .field::placeholder { color: var(--ink-dim); opacity: 0.7; }
+  select.field {
+    cursor: pointer; appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%239e988d' stroke-width='2.2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 8px center; padding-right: 24px;
+  }
+  select.field option { background: #211f1c; color: #e5e0d6; }
+
+  .btn {
+    background: var(--key-grad);
+    border: 1px solid var(--key-border);
+    border-radius: 4px;
+    box-shadow: var(--key-shadow);
+    color: var(--ink);
+    padding: 5.5px 11px;
+    font-size: 12px; font-weight: 500;
+    cursor: pointer;
+    transition: background .12s, transform .08s, filter .12s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--key-hover); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.36; cursor: not-allowed; box-shadow: none; }
+  .btn-sm { padding: 4px 8.5px; font-size: 11.5px; }
+  .btn-flex { flex: 1; }
+  .btn-primary {
+    background: var(--cap-silver);
+    color: var(--cap-silver-ink);
+    border-color: var(--key-border);
+    box-shadow: var(--cap-silver-shadow);
+    font-weight: 700; letter-spacing: 0.3px;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--cap-silver-hover); }
+
+  /* Sunken Segmented Well */
+  .seg-bar {
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+    gap: 3px; padding: 3px;
+    background: var(--well-bg);
+    border-radius: 5px;
+    box-shadow: var(--well-shadow);
+  }
+  .seg-btn {
+    background: transparent; border: 1px solid transparent; border-radius: 3.5px;
+    color: var(--ink-dim); padding: 4.5px 4px; font-size: 11.5px; font-weight: 500;
+    cursor: pointer; transition: all .1s;
+  }
+  .seg-btn:hover { color: var(--ink); }
+  .seg-btn.active {
+    background: var(--cap-silver); color: var(--cap-silver-ink);
+    border-color: var(--key-border); box-shadow: var(--cap-silver-shadow); font-weight: 700;
+  }
+  .seg-btn.active-amber {
+    background: linear-gradient(180deg, #e59f50 0%, #c47d30 100%);
+    color: #171512; border-color: #11100f;
+    box-shadow: 0 1.5px 3px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.45);
+    font-weight: 700;
+  }
+
+  /* Recessed 2x2 Optical Watermark Corner Well */
+  .wm-pos-row { display: flex; align-items: center; gap: 12px; }
+  .pos-frame {
+    width: 74px; height: 48px; flex-shrink: 0;
+    background: var(--well-bg); border-radius: 5px;
+    box-shadow: var(--well-shadow);
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+    padding: 4px; gap: 4px;
+  }
+  .pos-cell {
+    background: var(--key-grad); border: 1px solid var(--key-border); border-radius: 2.5px;
+    box-shadow: var(--key-shadow); cursor: pointer; position: relative; transition: all .1s;
+  }
+  .pos-cell:hover { background: var(--key-hover); }
+  .pos-cell::after { content: ""; position: absolute; width: 7px; height: 2.5px; border-radius: 1px; background: var(--ink-dim); }
+  .pos-cell[data-pos="2"]::after { top: 3px; left: 3px; }
+  .pos-cell[data-pos="3"]::after { top: 3px; right: 3px; }
+  .pos-cell[data-pos="0"]::after { bottom: 3px; left: 3px; }
+  .pos-cell[data-pos="1"]::after { bottom: 3px; right: 3px; }
+  .pos-cell.active { border-color: var(--leica-red); }
+  .pos-cell.active::after { background: var(--leica-red); box-shadow: 0 0 4px var(--leica-red); }
+  .pos-label { font-size: 12px; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+  .pos-sub { font-size: 11px; color: var(--ink-dim); }
+
+  /* Right Stage & Machined Top Deck */
+  .stage {
+    grid-row: 1 / 2;
+    display: flex; flex-direction: column;
+    background: radial-gradient(ellipse at 50% 45%, var(--bg-stageCenter) 0%, var(--bg-stageOuter) 78%);
+    position: relative; overflow: hidden;
+  }
+
+  .stage-topbar {
+    height: 44px; padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--deck-grad);
+    border-bottom: 1px solid var(--seam-dark);
+    box-shadow: inset 0 1px 0 var(--seam-light);
+    z-index: 10; gap: 10px;
+  }
+  .top-left, .top-right { display: flex; align-items: center; gap: 6px; }
+  .top-div { width: 1px; height: 18px; background: var(--seam-dark); box-shadow: 1px 0 0 var(--seam-light); margin: 0 3px; }
+
+  /* Sunken Top LCD Frame Counter Window */
+  .lcd-counter {
+    background: var(--well-lcd);
+    border: 1px solid #090a09;
+    border-radius: 5px;
+    box-shadow: var(--lcd-shadow);
+    padding: 3px 10px;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 11.5px;
+  }
+  .frame-code { color: #e29b4b; font-weight: 700; letter-spacing: 0.6px; }
+  .photo-name { color: #dcd8ce; max-width: 175px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-meta { color: #848c83; font-size: 10.5px; border-left: 1px solid #282c28; padding-left: 7px; display: none; }
+
+  .tele-badge {
+    font-family: var(--mono); font-size: 11px; padding: 3.5px 10px;
+    border-radius: 5px; border: 1px solid #090a09;
+    background: var(--well-lcd); box-shadow: var(--lcd-shadow);
+    color: #c6ccc4;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .lum-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: #f0ece2; box-shadow: 0 0 4px rgba(255,255,255,0.5); }
+  .lum-dot.black { background: #262522; border: 1px solid #9fa69e; box-shadow: none; }
+  .lum-dot.none { background: #666; box-shadow: none; }
+
+  .top-toggle {
+    font-size: 11.5px; padding: 4px 8.5px;
+    background: var(--key-grad); border: 1px solid var(--key-border);
+    border-radius: 4px; box-shadow: var(--key-shadow);
+    color: var(--ink-sub); cursor: pointer; transition: all .1s;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .top-toggle:hover { background: var(--key-hover); color: var(--ink); }
+  .top-toggle:active { transform: translateY(1px); }
+  .top-toggle.active { color: var(--amber); border-color: var(--amber); }
+  .top-toggle.ov-active {
+    background: linear-gradient(180deg, rgba(223,150,70,0.22), rgba(223,150,70,0.1));
+    border-color: var(--amber); color: var(--amber); font-weight: 600;
+  }
+  .top-toggle.skip-active {
+    background: linear-gradient(180deg, #e03c31 0%, #b8251c 100%);
+    border-color: #111; color: #fff; font-weight: 700;
+  }
+
+  /* Viewport */
+  .viewport {
+    flex: 1; position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .viewport.drag-over::after {
+    content: "RELEASE TO LOAD ROLL · 松手载入照片";
+    position: absolute; inset: 16px; border: 1.5px dashed var(--amber); border-radius: 8px;
+    background: rgba(17,16,15,0.88);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 13px; letter-spacing: 1.5px; color: var(--amber);
+    z-index: 30; pointer-events: none;
+  }
+
+  /* Optical Viewfinder Empty State */
+  .viewfinder {
+    width: min(500px, 86%); padding: 42px 34px;
+    position: relative; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 13px;
+    background: rgba(0,0,0,0.12);
+    border-radius: 8px;
+    box-shadow: inset 0 1px 4px rgba(0,0,0,0.28);
+  }
+  .vf-corner { position: absolute; width: 18px; height: 18px; border-color: var(--ink-dim); opacity: 0.55; border-style: solid; pointer-events: none; }
+  .vf-tl { top: 10px; left: 10px; border-width: 1.5px 0 0 1.5px; }
+  .vf-tr { top: 10px; right: 10px; border-width: 1.5px 1.5px 0 0; }
+  .vf-bl { bottom: 10px; left: 10px; border-width: 0 0 1.5px 1.5px; }
+  .vf-br { bottom: 10px; right: 10px; border-width: 0 1.5px 1.5px 0; }
+  .vf-reticle { width: 32px; height: 32px; position: relative; margin-bottom: 2px; }
+  .vf-reticle::before, .vf-reticle::after { content: ""; position: absolute; background: var(--ink-dim); opacity: 0.5; }
+  .vf-reticle::before { left: 15.5px; top: 0; width: 1px; height: 32px; }
+  .vf-reticle::after { top: 15.5px; left: 0; height: 1px; width: 32px; }
+  .vf-reticle-dot { position: absolute; left: 13px; top: 13px; width: 6px; height: 6px; border-radius: 50%; background: var(--leica-red); box-shadow: 0 0 6px var(--leica-red); }
+  .vf-code { font-family: var(--mono); font-size: 10.5px; color: var(--amber); letter-spacing: 2px; font-weight: 700; }
+  .vf-title { font-size: 16px; font-weight: 700; letter-spacing: 0.4px; color: var(--ink); }
+  .vf-sub { font-size: 12px; color: var(--ink-dim); max-width: 420px; line-height: 1.65; text-wrap: balance; }
+  .vf-actions { display: flex; gap: 10px; margin-top: 6px; }
+  .vf-keys { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--divider); display: flex; gap: 16px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-dim); }
+  .vf-keys b { color: var(--ink); font-weight: 700; }
+
+  /* Preview Frame */
+  .preview-frame {
+    position: relative; display: none; transform-origin: center center;
+    cursor: grab; line-height: 0; border-radius: 3px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.75), 0 0 0 1px rgba(0,0,0,0.65), 0 0 0 2px rgba(255,255,255,0.06);
+    overflow: hidden;
+  }
+  .preview-frame.panning { cursor: grabbing; }
+  .preview-frame.skipped-dim { opacity: 0.38; filter: grayscale(0.75); }
+  .preview-frame img {
+    display: block; max-width: calc(100vw - 380px); max-height: calc(100vh - 242px);
+    width: auto; height: auto; pointer-events: none;
+  }
+  .preview-frame.no-strip img { max-height: calc(100vh - 140px); }
+  #origImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
+  #splitLine { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: var(--amber); box-shadow: 0 0 10px rgba(0,0,0,0.85); display: none; cursor: ew-resize; z-index: 6; }
+  #splitHandle {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 26px; height: 26px; border-radius: 4px;
+    background: var(--cap-silver); color: var(--cap-silver-ink);
+    border: 1px solid #111; box-shadow: 0 3px 8px rgba(0,0,0,0.6);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 11px; font-weight: 800;
+  }
+  .split-tag { position: absolute; top: 10px; background: rgba(15,17,15,0.88); border: 1px solid rgba(255,255,255,0.16); border-radius: 3px; color: #eae5dc; font-family: var(--mono); font-size: 10px; letter-spacing: 0.8px; padding: 3px 8px; pointer-events: none; display: none; z-index: 5; }
+  .split-tag.left { left: 10px; }
+  .split-tag.right { right: 10px; color: #e29b4b; border-color: rgba(226,155,75,0.45); }
+
+  .zoom-toast { position: absolute; bottom: 12px; right: 14px; background: var(--well-lcd); border: 1px solid #090a09; border-radius: 4px; box-shadow: var(--lcd-shadow); padding: 3px 9px; font-family: var(--mono); font-size: 10.5px; color: #e29b4b; display: none; pointer-events: none; z-index: 8; }
+  .skipped-banner { position: absolute; top: 14px; left: 14px; background: var(--leica-red); border-radius: 3px; color: #fff; font-family: var(--mono); font-weight: 700; font-size: 10.5px; letter-spacing: 1px; padding: 4px 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); display: none; z-index: 8; }
+
+  /* Authentic 35mm Film Strip Gate with Rounded SVG Perforations & Edge Rebate */
+  .filmstrip-wrap {
+    display: none; flex-direction: column;
+    background: #141311;
+    border-top: 1px solid var(--seam-dark);
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.65);
+    padding: 3px 0 4px; flex-shrink: 0;
+  }
+  .filmstrip-wrap.visible { display: flex; }
+  .sprocket-rail {
+    height: 11px; width: 100%;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='10' viewBox='0 0 22 10'%3E%3Crect x='5' y='1.5' width='11' height='7' rx='1.8' fill='%23292622' stroke='%230b0a09' stroke-width='0.8'/%3E%3C/svg%3E");
+    background-repeat: repeat-x;
+    background-position: 0 center;
+  }
+  .film-edge-txt {
+    font-family: var(--mono); font-size: 8.5px; font-weight: 700; letter-spacing: 1.4px;
+    color: rgba(223, 150, 70, 0.55); background: #141311; padding: 0 6px;
+  }
+  .filmstrip { height: 56px; padding: 3px 14px; display: flex; align-items: center; gap: 8px; overflow-x: auto; overflow-y: hidden; }
+  .filmstrip::-webkit-scrollbar { height: 4px; }
+  .filmstrip::-webkit-scrollbar-thumb { background: rgba(150,145,135,0.3); border-radius: 99px; }
+
+  .thumb-item {
+    position: relative; height: 48px; min-width: 74px; max-width: 88px;
+    border-radius: 2px; overflow: hidden; background: #0b0a09;
+    border: 1.5px solid #2c2925; box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+    cursor: pointer; flex-shrink: 0; transition: border-color .12s, transform .1s, opacity .12s;
+  }
+  .thumb-item:hover { border-color: #8f897f; }
+  .thumb-item.active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 3px 8px rgba(0,0,0,0.65); }
+  .thumb-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-code { position: absolute; bottom: 2px; right: 3px; font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: #e29b4b; background: rgba(13,12,11,0.84); padding: 0 4px; border-radius: 2px; }
+  .thumb-ov {
+    position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--amber); box-shadow: 0 0 5px var(--amber); border: 1px solid #111;
+    display: none;
+  }
+  .thumb-item.overridden .thumb-ov { display: block; }
+  .thumb-item.skipped { opacity: 0.36; }
+  .thumb-item.skipped::after { content: "SKIP"; position: absolute; top: 2px; left: 2px; font-family: var(--mono); font-size: 9px; font-weight: 700; color: #fff; background: var(--leica-red); padding: 1px 4px; border-radius: 2px; }
+
+  /* Machined Bottom Control Deck */
+  .bottombar {
+    grid-column: 1 / 3; grid-row: 2 / 3;
+    background: var(--deck-grad);
+    border-top: 1px solid var(--seam-dark);
+    box-shadow: inset 0 1px 0 var(--seam-light);
+    padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  }
+  .status-wrap { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+  .progress-track {
+    width: 170px; height: 7px; border-radius: 4px;
+    background: var(--well-bg); box-shadow: var(--well-shadow);
+    padding: 1.5px; overflow: hidden; display: none;
+  }
+  .progress-fill { height: 100%; width: 0%; border-radius: 2px; background: linear-gradient(90deg, #c97f32, #e8a354); transition: width .14s linear; }
+  .status-text { font-family: var(--mono); font-size: 11.5px; color: var(--ink-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bottom-actions { display: flex; align-items: center; gap: 8px; }
+
+  /* Modal */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(8,8,7,0.78); display: none; align-items: center; justify-content: center; z-index: 100; }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: min(520px, 92vw); max-height: 85vh; overflow-y: auto;
+    background: linear-gradient(180deg, var(--chassis-top), var(--chassis-bot));
+    border: 1px solid var(--seam-dark); border-radius: 8px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.85), inset 0 1px 0 var(--seam-light);
+    padding: 20px 22px;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--divider); margin-bottom: 14px; }
+  .modal-title { font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+  .kbd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 10px 0 16px; }
+  .kbd-item { background: var(--well-bg); box-shadow: var(--well-shadow); border-radius: 5px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--ink-sub); }
+  .kbd { background: var(--key-grad); border: 1px solid var(--key-border); box-shadow: var(--key-shadow); border-radius: 3px; padding: 1px 7px; font-family: var(--mono); font-size: 10.5px; color: var(--amber); font-weight: 700; }
+  .help-sec { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: 1px; color: var(--amber); margin: 12px 0 6px; }
+  .help-ul { padding-left: 16px; color: var(--ink-sub); line-height: 1.75; font-size: 12px; }
+  .help-ul b { color: var(--ink); }
+
+  /* Toast */
+  .toast { position: fixed; top: 54px; left: 50%; transform: translateX(-50%) translateY(-6px); background: var(--well-lcd); border: 1px solid #3a3630; border-radius: 6px; color: #eae5dc; padding: 7px 16px; font-family: var(--mono); font-size: 11.5px; box-shadow: 0 14px 36px rgba(0,0,0,0.7); opacity: 0; pointer-events: none; transition: all .2s ease; z-index: 200; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Left Machined Anodized Console -->
+  <aside class="sidebar">
+    <div class="brand-bar">
+      <div class="brand-left">
+        <span class="leica-jewel"></span>
+        <span class="brand-name">SII LAB</span>
+        <span class="brand-ver">M-4.6</span>
+      </div>
+      <div class="row" style="gap:5px;">
+        <button class="btn btn-sm" id="btnTheme" onclick="toggleTheme()" title="切换黑漆机身 / 银铬机身">银铬</button>
+        <button class="btn btn-sm" onclick="openHelp()" title="快捷键与说明">?</button>
+      </div>
+    </div>
+
+    <!-- Sunken Hardware Tab Switcher -->
+    <div class="tab-well-wrap">
+      <nav class="tab-well">
+        <button class="ctab active" data-tab="tone" onclick="switchTab('tone')"><span class="ctab-pip"></span>调色</button>
+        <button class="ctab" data-tab="stamp" onclick="switchTab('stamp')"><span class="ctab-pip"></span>水印</button>
+        <button class="ctab" data-tab="export" onclick="switchTab('export')"><span class="ctab-pip"></span>导出</button>
+      </nav>
+    </div>
+
+    <!-- TAB 1: TONE -->
+    <div class="tab-body active" id="tab-tone">
+      <!-- Recessed Camera Shoulder LCD Screen -->
+      <div class="lcd-wrap">
+        <div class="lcd-screen">
+          <div class="lcd-top">
+            <span>RGB · <span class="lcd-tele" id="lcdTele">EV 0.00 · WB AUTO</span></span>
+            <button class="lcd-reset" onclick="resetAllRetouch()" title="归零恢复原片基准">RESET</button>
+          </div>
+          <canvas id="histCanvas" width="280" height="42"></canvas>
+        </div>
+      </div>
+
+      <!-- Tactile Beveled Preset Keycaps (Clean Leica Monochrome) -->
+      <section class="sec" style="padding-top:6px;">
+        <div class="preset-tray" id="presetGroup">
+          <button class="pbtn" data-preset="raw" onclick="applyPreset('raw')">原片</button>
+          <button class="pbtn active" data-preset="event" onclick="applyPreset('event')">活动纪实</button>
+          <button class="pbtn" data-preset="indoor" onclick="applyPreset('indoor')">室内会议</button>
+          <button class="pbtn" data-preset="night" onclick="applyPreset('night')">夜景舞台</button>
+          <button class="pbtn" data-preset="film" onclick="applyPreset('film')">胶片质感</button>
+          <button class="pbtn" data-preset="bw" onclick="applyPreset('bw')">黑白纪实</button>
+        </div>
+
+        <!-- Custom Saved Presets -->
+        <div class="custom-preset-bar" id="customPresetBar">
+          <button class="cp-add" onclick="openSavePreset()" title="保存当前调色参数为自定义预设">+ 存为预设</button>
+        </div>
+        <div class="cp-input-row" id="cpInputRow">
+          <input id="txtPresetName" class="field" placeholder="输入预设名 (如: 报告厅)" onkeydown="if(event.key==='Enter') confirmSavePreset()">
+          <button class="btn btn-sm btn-primary" onclick="confirmSavePreset()">保存</button>
+          <button class="btn btn-sm" onclick="closeSavePreset()">取消</button>
+        </div>
+      </section>
+
+      <div id="retouchBody">
+        <!-- 1. LIGHT · 光影 -->
+        <section class="sec" id="sec-light">
+          <div class="sec-head collapsible" onclick="toggleSec('sec-light')">
+            <span class="sec-title">LIGHT · <b>光影</b></span>
+            <div class="sec-tools" onclick="event.stopPropagation()">
+              <button class="mini-flag on" id="btnAutoExp" onclick="toggleFlag('autoExposure')" title="根据画面中值自动平衡曝光"><span class="flag-dot"></span>自动曝光</button>
+              <span class="chev" onclick="toggleSec('sec-light')">▾</span>
+            </div>
+          </div>
+          <div class="sec-content">
+            <div class="dial-row">
+              <span class="dial-name">曝光 EV</span>
+              <input type="range" class="dial" id="slEV" min="-150" max="150" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vEV">0.00</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">对比度</span>
+              <input type="range" class="dial" id="slContrast" min="-40" max="60" value="14" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vContrast">+14</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">高光</span>
+              <input type="range" class="dial" id="slHigh" min="-100" max="100" value="-8" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vHigh">-8</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">阴影</span>
+              <input type="range" class="dial" id="slShad" min="-100" max="100" value="10" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vShad">+10</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">黑色色阶</span>
+              <input type="range" class="dial" id="slBlacks" min="-30" max="30" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vBlacks">0</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. COLOR · 色彩 -->
+        <section class="sec" id="sec-color">
+          <div class="sec-head collapsible" onclick="toggleSec('sec-color')">
+            <span class="sec-title">COLOR · <b>色彩</b></span>
+            <div class="sec-tools" onclick="event.stopPropagation()">
+              <button class="mini-flag on" id="btnAutoWB" onclick="toggleFlag('autoWB')" title="自动校正色偏"><span class="flag-dot"></span>自动WB</button>
+              <button class="mini-flag" id="btnMono" onclick="toggleFlag('monochrome')" title="黑白影调"><span class="flag-dot"></span>黑白</button>
+              <span class="chev" onclick="toggleSec('sec-color')">▾</span>
+            </div>
+          </div>
+          <div class="sec-content" id="colorSliders">
+            <div class="dial-row">
+              <span class="dial-name">色温</span>
+              <input type="range" class="dial spec-temp" id="slWarm" min="-40" max="40" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vWarm">0</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">色调</span>
+              <input type="range" class="dial spec-tint" id="slTint" min="-40" max="40" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vTint">0</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">自然饱和</span>
+              <input type="range" class="dial spec-vib" id="slVib" min="-40" max="60" value="12" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vVib">+12</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. DETAIL · 细节质感 -->
+        <section class="sec" id="sec-detail">
+          <div class="sec-head collapsible" onclick="toggleSec('sec-detail')">
+            <span class="sec-title">DETAIL · <b>细节质感</b></span>
+            <span class="chev">▾</span>
+          </div>
+          <div class="sec-content">
+            <div class="dial-row">
+              <span class="dial-name">清晰度</span>
+              <input type="range" class="dial" id="slClarity" min="-30" max="50" value="8" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vClarity">+8</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">锐化</span>
+              <input type="range" class="dial" id="slSharp" min="0" max="80" value="20" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vSharp">20</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. EFFECTS · 效果与胶片 -->
+        <section class="sec collapsed" id="sec-effects">
+          <div class="sec-head collapsible" onclick="toggleSec('sec-effects')">
+            <span class="sec-title">EFFECTS · <b>效果与胶片</b></span>
+            <span class="chev">▾</span>
+          </div>
+          <div class="sec-content">
+            <div class="dial-row">
+              <span class="dial-name">褪色</span>
+              <input type="range" class="dial" id="slFade" min="0" max="35" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vFade">0</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">暗角</span>
+              <input type="range" class="dial" id="slVig" min="0" max="50" value="4" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vVig">4</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">胶片颗粒</span>
+              <input type="range" class="dial" id="slGrain" min="0" max="40" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vGrain">0</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- TAB 2: STAMP (Watermark) -->
+    <div class="tab-body" id="tab-stamp">
+      <section class="sec">
+        <div class="sec-head">
+          <span class="sec-title">MODE · <b>黑白模式与样式</b></span>
+          <div class="seg-bar" style="width:116px">
+            <button class="seg-btn active" id="wmFullBtn" onclick="setWmStyle(0)">完整版</button>
+            <button class="seg-btn" id="wmSimpleBtn" onclick="setWmStyle(1)">精简版</button>
+          </div>
+        </div>
+        <div class="seg-bar">
+          <button class="seg-btn active-amber" data-wmmode="0" onclick="setWmMode(0)">自动黑白</button>
+          <button class="seg-btn" data-wmmode="1" onclick="setWmMode(1)">纯白</button>
+          <button class="seg-btn" data-wmmode="2" onclick="setWmMode(2)">纯黑</button>
+          <button class="seg-btn" data-wmmode="3" onclick="setWmMode(3)">关闭</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">POSITION · <b>四角位置</b></span></div>
+        <div class="wm-pos-row">
+          <div class="pos-frame" id="posGrid">
+            <div class="pos-cell" data-pos="2" onclick="setWmPos(2)" title="左上角"></div>
+            <div class="pos-cell" data-pos="3" onclick="setWmPos(3)" title="右上角"></div>
+            <div class="pos-cell active" data-pos="0" onclick="setWmPos(0)" title="左下角"></div>
+            <div class="pos-cell" data-pos="1" onclick="setWmPos(1)" title="右下角"></div>
+          </div>
+          <div>
+            <div class="pos-label" id="posLabel">落点：左下角</div>
+            <div class="pos-sub" id="wmInfoText">内置萨传黑白水印 · 完整版</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">ADJUST · <b>尺寸与阴影</b></span></div>
+        <div class="dial-row">
+          <span class="dial-name">水印大小</span>
+          <input type="range" class="dial" id="slWmScale" min="6" max="26" value="14" data-def="14" oninput="onSlider(false)" ondblclick="resetSlider(this,false)">
+          <span class="dial-val" id="vWmScale">14%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-name">边缘距离</span>
+          <input type="range" class="dial" id="slWmMargin" min="5" max="60" value="25" data-def="25" oninput="onSlider(false)" ondblclick="resetSlider(this,false)">
+          <span class="dial-val" id="vWmMargin">2.5%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-name">不透明度</span>
+          <input type="range" class="dial" id="slWmOp" min="20" max="100" value="90" data-def="90" oninput="onSlider(false)" ondblclick="resetSlider(this,false)">
+          <span class="dial-val" id="vWmOp">90%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-name">背景阴影</span>
+          <input type="range" class="dial" id="slWmShad" min="0" max="150" value="100" data-def="100" oninput="onSlider(false)" ondblclick="resetSlider(this,false)">
+          <span class="dial-val" id="vWmShad">100%</span>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">CUSTOM · <b>自定义替换 (PNG / PSD)</b></span></div>
+        <div class="row">
+          <button class="btn btn-sm btn-flex" onclick="pickCustomWm(true)">替换浅色</button>
+          <button class="btn btn-sm btn-flex" onclick="pickCustomWm(false)">替换深色</button>
+          <button class="btn btn-sm" onclick="resetWm()">恢复</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 3: EXPORT -->
+    <div class="tab-body" id="tab-export">
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">OUTPUT · <b>输出目录与规格</b></span></div>
+        <div class="row">
+          <span class="row-lbl">目录</span>
+          <input id="txtOut" class="field" placeholder="默认导出至「成片」目录" onchange="onOutEdited()">
+          <button class="btn btn-sm" onclick="pickOutput()">浏览</button>
+        </div>
+        <div class="row">
+          <span class="row-lbl">尺寸</span>
+          <select id="selSize" class="field" onchange="onSizeSelect()">
+            <option value="0">原图尺寸（不缩放）</option>
+            <option value="3840">4K 高清 · 3840px</option>
+            <option value="2048">公众号 · 2048px</option>
+            <option value="1600">朋友圈 · 1600px</option>
+            <option value="custom">自定义长边像素...</option>
+          </select>
+        </div>
+        <div class="row" id="rowCustomPx" style="display:none">
+          <span class="row-lbl">长边</span>
+          <input id="txtCustomPx" type="number" min="320" max="12000" step="100" value="2560" class="field" onchange="schedulePreview()">
+          <span style="color:var(--ink-dim);font-family:var(--mono);font-size:11px;">px</span>
+        </div>
+        <div class="row">
+          <span class="row-lbl">体积</span>
+          <select id="selSizeCap" class="field" onchange="onSizeCapSelect()">
+            <option value="0">不限制（按画质导出）</option>
+            <option value="500">≤ 500 KB（网页小图）</option>
+            <option value="1024">≤ 1 MB（极速上传）</option>
+            <option value="2048">≤ 2 MB（公众号推荐）</option>
+            <option value="5120">≤ 5 MB（高清归档）</option>
+            <option value="10240">≤ 10 MB（平台上限）</option>
+            <option value="custom">自定义上限 (MB)...</option>
+          </select>
+        </div>
+        <div class="row" id="rowCustomMB" style="display:none">
+          <span class="row-lbl">上限</span>
+          <input id="txtCustomMB" type="number" min="0.2" max="50" step="0.5" value="2.0" class="field" onchange="schedulePreview()">
+          <span style="color:var(--ink-dim);font-family:var(--mono);font-size:11px;">MB</span>
+        </div>
+        <div style="font-size:11px;color:var(--ink-dim);line-height:1.55;">
+          设置体积上限后，自动二分查找最高可用画质；若原图过大仍超标，自动等比缩图确保单张不超限。同名冲突自动追加 _1，并生成 导出清单.csv。
+        </div>
+        <div class="row" style="margin-top:2px;">
+          <span class="row-lbl">EXIF</span>
+          <select id="selExif" class="field" onchange="schedulePreview()">
+            <option value="0">安全保留（去GPS/序列号）</option>
+            <option value="1">仅保留版权与拍摄时间</option>
+            <option value="2">全部剥离（最小体积）</option>
+          </select>
+        </div>
+        <div class="row" style="margin-top:2px;">
+          <span class="row-lbl">前缀</span>
+          <input id="txtPrefix" class="field" placeholder="留空则保持原文件名">
+        </div>
+        <div class="dial-row" style="margin-top:2px;">
+          <span class="dial-name">JPEG画质</span>
+          <input type="range" class="dial" id="slJpgQ" min="75" max="100" value="95" data-def="95" oninput="onSlider(false)" ondblclick="resetSlider(this,false)">
+          <span class="dial-val" id="vJpgQ">95%</span>
+        </div>
+      </section>
+
+      <section class="sec">
+        <button class="btn btn-sm" onclick="openOutput()">打开当前输出目录</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Right Darkroom Stage -->
+  <main class="stage">
+    <div class="stage-topbar">
+      <div class="top-left">
+        <button class="btn btn-sm" onclick="pickFolder()" title="导入照片文件夹">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          导入
+        </button>
+        <span class="top-div"></span>
+        <button class="btn btn-sm" onclick="navPhoto(-1)" title="上一张 (←)">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button class="btn btn-sm" onclick="navPhoto(1)" title="下一张 (→)">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <div class="lcd-counter">
+          <span class="frame-code" id="frameCode">NO ROLL</span>
+          <span class="photo-name" id="photoCounter"></span>
+          <span class="file-meta" id="fileMeta"></span>
+        </div>
+      </div>
+      <div class="top-right">
+        <button class="top-toggle" id="btnOverride" onclick="toggleOverride()" title="开启后仅微调当前单张（调色与水印位置独立），快捷键 O">单张微调</button>
+        <button class="top-toggle" id="btnSyncAll" onclick="syncAll()" style="display:none" title="将当前参数覆盖同步到全场所有照片">同步全场</button>
+        <button class="top-toggle" id="btnSplit" onclick="toggleSplit()" title="拖动中线分屏对比 (V)">分屏</button>
+        <button class="top-toggle" id="btnCompare" onclick="toggleOrigCompare()" title="按住空格也可 0 延迟看原图">原图</button>
+        <button class="top-toggle" id="btnSkip" onclick="toggleSkip()" title="标记跳过此张 (X)">跳过</button>
+        <span class="tele-badge" id="previewBadge" style="display:none">
+          <span class="lum-dot" id="lumDot"></span>
+          <span id="previewBadgeText"></span>
+        </span>
+      </div>
+    </div>
+
+    <div class="viewport" id="viewport">
+      <!-- Optical Viewfinder Empty State -->
+      <div class="viewfinder" id="onboarding">
+        <span class="vf-corner vf-tl"></span>
+        <span class="vf-corner vf-tr"></span>
+        <span class="vf-corner vf-bl"></span>
+        <span class="vf-corner vf-br"></span>
+        <div class="vf-reticle"><span class="vf-reticle-dot"></span></div>
+        <div class="vf-code">SII MEDIA · MACHINED DARKROOM</div>
+        <div class="vf-title">拖入照片或选择文件夹开始冲洗</div>
+        <div class="vf-sub">13 项影调胶片参数 · 单张独立微调 · 多核并行导出自适应黑白水印</div>
+        <div class="vf-actions">
+          <button class="btn btn-primary" onclick="pickFolder()">选择照片文件夹</button>
+          <button class="btn" onclick="pickPhotos()">选择单张 / 多张</button>
+        </div>
+        <div class="vf-keys">
+          <span><b>←/→</b> 切图</span>
+          <span><b>SPACE</b> 原图</span>
+          <span><b>V</b> 分屏</span>
+          <span><b>O</b> 单张微调</span>
+          <span><b>X</b> 跳过</span>
+        </div>
+      </div>
+
+      <!-- Preview Canvas -->
+      <div class="preview-frame" id="previewFrame">
+        <img id="previewImg" draggable="false" alt="成片预览">
+        <img id="origImg" draggable="false" alt="原图">
+        <span class="split-tag left" id="tagLeft">ORIG · 原图</span>
+        <span class="split-tag right" id="tagRight">PRINT · 成片</span>
+        <div id="splitLine"><div id="splitHandle">⇄</div></div>
+      </div>
+
+      <div class="skipped-banner" id="skippedBanner">SKIPPED · 导出时忽略</div>
+      <div class="zoom-toast" id="zoomToast">100% · DBL-CLICK RESET</div>
+    </div>
+
+    <!-- Authentic 35mm Film Gate -->
+    <div class="filmstrip-wrap" id="filmstripWrap">
+      <div class="sprocket-rail"><span class="film-edge-txt">SII FILM 400</span><span class="film-edge-txt">SAFETY FILM ▶</span></div>
+      <div class="filmstrip" id="filmstrip"></div>
+      <div class="sprocket-rail"><span class="film-edge-txt" id="filmFrameEdge">01A</span><span class="film-edge-txt">EXIF PRESERVED</span></div>
+    </div>
+  </main>
+
+  <!-- Machined Bottom Control Deck -->
+  <footer class="bottombar">
+    <div class="status-wrap">
+      <div class="progress-track" id="progTrack"><div class="progress-fill" id="progFill"></div></div>
+      <div class="status-text" id="statusText">READY · 导入照片文件夹或拖入图片即可开始</div>
+    </div>
+    <div class="bottom-actions">
+      <button class="btn btn-sm" id="btnOpenOut" onclick="openOutput()">打开目录</button>
+      <button class="btn btn-sm" id="btnCancel" onclick="cancelBatch()" disabled>取消</button>
+      <button class="btn btn-sm btn-primary" id="btnStart" onclick="startBatch()">开始批量导出</button>
+    </div>
+  </footer>
+</div>
+
+<!-- Help Modal -->
+<div class="modal-backdrop" id="helpModal" onclick="if(event.target===this) closeHelp()">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title"><span class="leica-jewel"></span> SII LAB · 操作与快捷键</div>
+      <button class="btn btn-sm" onclick="closeHelp()">✕</button>
+    </div>
+    <div class="help-sec">SHORTCUTS · 快捷键</div>
+    <div class="kbd-grid">
+      <div class="kbd-item"><span>切换上一张 / 下一张</span><span class="kbd">← / →</span></div>
+      <div class="kbd-item"><span>按住 0 延迟看原图</span><span class="kbd">SPACE</span></div>
+      <div class="kbd-item"><span>开启 / 关闭分屏对比</span><span class="kbd">V</span></div>
+      <div class="kbd-item"><span>切换单张独立微调</span><span class="kbd">O</span></div>
+      <div class="kbd-item"><span>标记 / 取消跳过此张</span><span class="kbd">X</span></div>
+      <div class="kbd-item"><span>单独归零某个推子</span><span class="kbd">DBL-CLICK</span></div>
+    </div>
+    <div class="help-sec">WORKFLOW · 实战特性</div>
+    <ul class="help-ul">
+      <li><b>单张独立微调</b>：遇到光线特殊或水印挡住主体的照片，点顶部「单张微调」即可独立修改它的调色与水印角落（胶片条右上角亮琥珀点），其余照片不受影响。</li>
+      <li><b>自定义预设 &amp; 安全 EXIF</b>：调色栏支持「+ 存为预设」；导出默认剥离 GPS 与相机序列号，并自动将 AdobeRGB 转为 sRGB。</li>
+      <li><b>体积上限精准控制</b>：在「导出」栏可指定单张上限（如 ≤ 2 MB），自动二分匹配最佳画质。</li>
+    </ul>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const API_TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const PRESETS = {
+    raw:    [false, false, false, false,   0,  0,   0,   0,  0,   0,  0,   0,  0,  0,  0,  0,  0],
+    event:  [true,  true,  true,  false,   0, 14,  -8,  10,  0,   0,  0,  12,  8, 20,  0,  4,  0],
+    indoor: [true,  true,  true,  false,  12, 12, -12,  16,  0,  -8,  6,  10,  6, 18,  0,  2,  0],
+    night:  [true,  true,  true,  false,  -6, 20, -24,  28, -4,   0,  0,  14, 14, 24,  0,  8,  0],
+    film:   [true,  true,  false, false,   4, 10, -14,  12,  0,  10,  4,   8,  4, 12, 16, 14, 16],
+    bw:     [true,  true,  false, true,    4, 28, -12,  14, -6,   0,  0,   0, 18, 24,  0, 12, 12]
+  };
+  const SLIDER_IDS = ['slEV','slContrast','slHigh','slShad','slBlacks','slWarm','slTint','slVib','slClarity','slSharp','slFade','slVig','slGrain'];
+  const POS_NAMES = ['左下角', '右下角', '左上角', '右上角'];
+
+  let enableRetouch = true, autoExposure = true, autoWB = true, monochrome = false;
+  let wmMode = 0, wmStyle = 0, wmPos = 0;
+  let photoCount = 0, currentIdx = -1, currentSkipped = false, currentOverridden = false, overrideCount = 0;
+  let fileList = [], customPresets = [];
+  let previewTimer = null, batchPollTimer = null;
+  let previewAbort = null, previewBlobUrl = null;
+  let origCompare = false, spaceHeld = false, splitMode = false, splitPct = 50, draggingSplit = false;
+  let zoom = 1, panX = 0, panY = 0, isPanning = false, sx = 0, sy = 0;
+  let lastHistCsv = '';
+
+  function switchTab(name) {
+    document.querySelectorAll('.ctab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.tab-body').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  }
+
+  function toggleSec(id) { document.getElementById(id).classList.toggle('collapsed'); }
+
+  function toggleTheme() {
+    const isLight = document.documentElement.classList.toggle('light');
+    document.getElementById('btnTheme').textContent = isLight ? '黑漆' : '银铬';
+    try { localStorage.setItem('sii_theme', isLight ? 'light' : 'dark'); } catch {}
+    updateSliderTexts();
+    if (lastHistCsv) drawHistogram(lastHistCsv);
+  }
+
+  function onSizeSelect() {
+    document.getElementById('rowCustomPx').style.display = document.getElementById('selSize').value === 'custom' ? 'flex' : 'none';
+    schedulePreview();
+  }
+  function onSizeCapSelect() {
+    document.getElementById('rowCustomMB').style.display = document.getElementById('selSizeCap').value === 'custom' ? 'flex' : 'none';
+    schedulePreview();
+  }
+  function getExportMaxSide() {
+    const v = document.getElementById('selSize').value;
+    if (v === 'custom') return Math.max(320, Math.min(12000, +document.getElementById('txtCustomPx').value || 2560));
+    return +v || 0;
+  }
+  function getMaxFileSizeKB() {
+    const v = document.getElementById('selSizeCap').value;
+    if (v === 'custom') return Math.max(100, Math.round((+document.getElementById('txtCustomMB').value || 2) * 1024));
+    return +v || 0;
+  }
+
+  async function api(path, body) {
+    const headers = { 'X-SII-Token': API_TOKEN };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const opt = body !== undefined
+      ? { method: 'POST', headers, body: JSON.stringify(body) }
+      : { method: 'GET', headers };
+    const r = await fetch(path, opt);
+    return await r.json();
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  function getSettings() {
+    return {
+      enableRetouch, autoExposure, autoWB, monochrome,
+      exposureEV: +document.getElementById('slEV').value,
+      highlights: +document.getElementById('slHigh').value,
+      shadows: +document.getElementById('slShad').value,
+      contrast: +document.getElementById('slContrast').value,
+      blacks: +document.getElementById('slBlacks').value,
+      warmth: +document.getElementById('slWarm').value,
+      tint: +document.getElementById('slTint').value,
+      vibrance: +document.getElementById('slVib').value,
+      clarity: +document.getElementById('slClarity').value,
+      sharpen: +document.getElementById('slSharp').value,
+      fade: +document.getElementById('slFade').value,
+      vignette: +document.getElementById('slVig').value,
+      grain: +document.getElementById('slGrain').value,
+      wmMode, wmStyle, wmPos,
+      wmScale: +document.getElementById('slWmScale').value,
+      wmMargin: +document.getElementById('slWmMargin').value,
+      wmOpacity: +document.getElementById('slWmOp').value,
+      wmShadow: +document.getElementById('slWmShad').value,
+      exportMaxSide: getExportMaxSide(),
+      exportPrefix: document.getElementById('txtPrefix').value.trim(),
+      jpegQuality: +document.getElementById('slJpgQ').value,
+      maxFileSizeKB: getMaxFileSizeKB(),
+      exifMode: +document.getElementById('selExif').value,
+      outputDir: document.getElementById('txtOut').value.trim()
+    };
+  }
+
+  function applySettingsDto(c) {
+    if (!c) return;
+    enableRetouch = c.enableRetouch;
+    autoExposure = c.autoExposure;
+    autoWB = c.autoWB;
+    monochrome = c.monochrome;
+    document.getElementById('slEV').value = c.exposureEV;
+    document.getElementById('slHigh').value = c.highlights;
+    document.getElementById('slShad').value = c.shadows;
+    document.getElementById('slContrast').value = c.contrast;
+    document.getElementById('slBlacks').value = c.blacks;
+    document.getElementById('slWarm').value = c.warmth;
+    document.getElementById('slTint').value = c.tint;
+    document.getElementById('slVib').value = c.vibrance;
+    document.getElementById('slClarity').value = c.clarity;
+    document.getElementById('slSharp').value = c.sharpen;
+    document.getElementById('slFade').value = c.fade || 0;
+    document.getElementById('slVig').value = c.vignette;
+    document.getElementById('slGrain').value = c.grain;
+    document.getElementById('slWmScale').value = c.wmScale;
+    document.getElementById('slWmMargin').value = c.wmMargin;
+    document.getElementById('slWmOp').value = c.wmOpacity;
+    document.getElementById('slWmShad').value = c.wmShadow;
+
+    const stdSizes = [0, 3840, 2048, 1600];
+    if (stdSizes.includes(c.exportMaxSide)) {
+      document.getElementById('selSize').value = '' + c.exportMaxSide;
+      document.getElementById('rowCustomPx').style.display = 'none';
+    } else {
+      document.getElementById('selSize').value = 'custom';
+      document.getElementById('txtCustomPx').value = c.exportMaxSide;
+      document.getElementById('rowCustomPx').style.display = 'flex';
+    }
+    const kb = c.maxFileSizeKB || 0;
+    const stdCaps = [0, 500, 1024, 2048, 5120, 10240];
+    if (stdCaps.includes(kb)) {
+      document.getElementById('selSizeCap').value = '' + kb;
+      document.getElementById('rowCustomMB').style.display = 'none';
+    } else {
+      document.getElementById('selSizeCap').value = 'custom';
+      document.getElementById('txtCustomMB').value = (kb / 1024).toFixed(1);
+      document.getElementById('rowCustomMB').style.display = 'flex';
+    }
+    document.getElementById('slJpgQ').value = c.jpegQuality;
+    document.getElementById('selExif').value = c.exifMode !== undefined ? c.exifMode : 0;
+    setWmMode(c.wmMode, true);
+    setWmStyle(c.wmStyle, true);
+    setWmPos(c.wmPos, true);
+    syncFlagsUI();
+    updateSliderTexts();
+    syncPresetHighlight();
+  }
+
+  function signed(v) { return v > 0 ? '+' + v : '' + v; }
+
+  function updateLcdSummary() {
+    const ev = +document.getElementById('slEV').value;
+    const evStr = 'EV ' + (ev > 0 ? '+' : '') + (ev / 100).toFixed(2);
+    const modeStr = monochrome ? 'MONO' : (autoWB ? 'WB AUTO' : 'WB MAN');
+    const ovStr = currentOverridden ? ' · SINGLE' : '';
+    document.getElementById('lcdTele').textContent = `${evStr} · ${modeStr}${ovStr}`;
+  }
+
+  function updateSliderTexts() {
+    const isLight = document.documentElement.classList.contains('light');
+    const wellCol = isLight ? '#d1ccc1' : '#121110';
+    const fillCol = isLight ? '#c27424' : '#d99041';
+
+    const pairs = [
+      ['slEV', 'vEV', v => (v > 0 ? '+' : '') + (v / 100).toFixed(2)],
+      ['slHigh', 'vHigh', signed],
+      ['slShad', 'vShad', signed],
+      ['slContrast', 'vContrast', signed],
+      ['slBlacks', 'vBlacks', signed],
+      ['slWarm', 'vWarm', signed],
+      ['slTint', 'vTint', signed],
+      ['slVib', 'vVib', signed],
+      ['slClarity', 'vClarity', signed],
+      ['slSharp', 'vSharp', v => '' + v],
+      ['slFade', 'vFade', v => '' + v],
+      ['slVig', 'vVig', v => '' + v],
+      ['slGrain', 'vGrain', v => '' + v],
+      ['slWmScale', 'vWmScale', v => v + '%'],
+      ['slWmMargin', 'vWmMargin', v => (v / 10).toFixed(1) + '%'],
+      ['slWmOp', 'vWmOp', v => v + '%'],
+      ['slWmShad', 'vWmShad', v => v + '%'],
+      ['slJpgQ', 'vJpgQ', v => v + '%']
+    ];
+    pairs.forEach(([id, vid, fmt]) => {
+      const el = document.getElementById(id);
+      const val = +el.value;
+      const isMod = val !== +el.dataset.def;
+      el.classList.toggle('is-mod', isMod);
+      if (!el.classList.contains('spec-temp') && !el.classList.contains('spec-tint') && !el.classList.contains('spec-vib')) {
+        const min = +el.min, max = +el.max;
+        const pct = ((val - min) / (max - min)) * 100;
+        const zeroPct = min < 0 ? ((0 - min) / (max - min)) * 100 : 0;
+        const a = Math.min(zeroPct, pct), b = Math.max(zeroPct, pct);
+        el.style.background = `linear-gradient(90deg, ${wellCol} ${a}%, ${fillCol} ${a}%, ${fillCol} ${b}%, ${wellCol} ${b}%)`;
+      }
+      const vEl = document.getElementById(vid);
+      vEl.textContent = fmt(val);
+      vEl.classList.toggle('modified', isMod);
+    });
+    updateLcdSummary();
+  }
+
+  function syncFlagsUI() {
+    document.getElementById('btnAutoExp').classList.toggle('on', autoExposure);
+    document.getElementById('btnAutoWB').classList.toggle('on', autoWB);
+    document.getElementById('btnMono').classList.toggle('on', monochrome);
+    document.getElementById('slVib').parentElement.classList.toggle('disabled-block', monochrome);
+    updateLcdSummary();
+  }
+
+  function hasAnyRetouch() {
+    if (autoExposure || autoWB || monochrome) return true;
+    return SLIDER_IDS.some(id => +document.getElementById(id).value !== 0);
+  }
+
+  function syncPresetHighlight() {
+    enableRetouch = hasAnyRetouch();
+    let matched = '';
+    if (!enableRetouch) {
+      matched = 'raw';
+    } else {
+      const cur = [enableRetouch, autoExposure, autoWB, monochrome, ...SLIDER_IDS.map(id => +document.getElementById(id).value)];
+      for (const [k, arr] of Object.entries(PRESETS)) {
+        if (arr.every((v, i) => v === cur[i])) { matched = k; break; }
+      }
+    }
+    document.querySelectorAll('#presetGroup .pbtn').forEach(b => b.classList.toggle('active', b.dataset.preset === matched));
+  }
+
+  function toggleFlag(key) {
+    if (key === 'autoExposure') autoExposure = !autoExposure;
+    else if (key === 'autoWB') autoWB = !autoWB;
+    else if (key === 'monochrome') monochrome = !monochrome;
+    syncFlagsUI();
+    syncPresetHighlight();
+    schedulePreview(20);
+  }
+
+  function applyPreset(name) {
+    const p = PRESETS[name];
+    enableRetouch = p[0]; autoExposure = p[1]; autoWB = p[2]; monochrome = p[3];
+    SLIDER_IDS.forEach((id, i) => { document.getElementById(id).value = p[i + 4]; });
+    syncFlagsUI();
+    updateSliderTexts();
+    syncPresetHighlight();
+    schedulePreview(15);
+  }
+
+  function resetAllRetouch() {
+    applyPreset('raw');
+    showToast('RESET · 已归零为原片基准');
+  }
+
+  /* Custom Presets */
+  function renderCustomPresets() {
+    const bar = document.getElementById('customPresetBar');
+    bar.innerHTML = '';
+    customPresets.forEach(cp => {
+      const chip = document.createElement('div');
+      chip.className = 'cp-chip';
+      chip.onclick = () => applyCustomPreset(cp.values, cp.name);
+      const lbl = document.createElement('span');
+      lbl.textContent = cp.name;
+      const del = document.createElement('span');
+      del.className = 'cp-del';
+      del.textContent = '×';
+      del.title = '删除预设';
+      del.onclick = e => { e.stopPropagation(); deleteCustomPreset(cp.name); };
+      chip.appendChild(lbl);
+      chip.appendChild(del);
+      bar.appendChild(chip);
+    });
+    const addBtn = document.createElement('button');
+    addBtn.className = 'cp-add';
+    addBtn.textContent = '+ 存为预设';
+    addBtn.onclick = openSavePreset;
+    bar.appendChild(addBtn);
+  }
+
+  function openSavePreset() {
+    document.getElementById('cpInputRow').classList.add('open');
+    const inp = document.getElementById('txtPresetName');
+    inp.value = '';
+    inp.focus();
+  }
+  function closeSavePreset() { document.getElementById('cpInputRow').classList.remove('open'); }
+
+  async function confirmSavePreset() {
+    const name = document.getElementById('txtPresetName').value.trim();
+    if (!name) { showToast('请输入预设名称'); return; }
+    const values = [enableRetouch, autoExposure, autoWB, monochrome, ...SLIDER_IDS.map(id => +document.getElementById(id).value)];
+    const r = await api('/api/save-preset', { name, values });
+    if (r.ok) {
+      customPresets = r.customPresets || [];
+      renderCustomPresets();
+      closeSavePreset();
+      showToast(`PRESET SAVED · 已保存「${name}」`);
+    }
+  }
+
+  async function deleteCustomPreset(name) {
+    const r = await api('/api/delete-preset', { name });
+    if (r.ok) {
+      customPresets = r.customPresets || [];
+      renderCustomPresets();
+      showToast(`DELETED · 已移除「${name}」`);
+    }
+  }
+
+  function applyCustomPreset(p, name) {
+    if (!p || p.length < 17) return;
+    enableRetouch = !!p[0]; autoExposure = !!p[1]; autoWB = !!p[2]; monochrome = !!p[3];
+    SLIDER_IDS.forEach((id, i) => { document.getElementById(id).value = p[i + 4]; });
+    syncFlagsUI();
+    updateSliderTexts();
+    syncPresetHighlight();
+    schedulePreview(15);
+    showToast(`PRESET · ${name}`);
+  }
+
+  function onSlider(isRetouch) {
+    updateSliderTexts();
+    if (isRetouch) syncPresetHighlight();
+    schedulePreview(isRetouch ? 35 : 16);
+  }
+
+  function resetSlider(el, isRetouch) {
+    el.value = el.dataset.def;
+    onSlider(isRetouch);
+  }
+
+  function setWmMode(m, skipRender) {
+    wmMode = m;
+    document.querySelectorAll('[data-wmmode]').forEach(b => b.classList.toggle('active-amber', +b.dataset.wmmode === m));
+    if (!skipRender) schedulePreview(15);
+  }
+
+  function setWmStyle(s, skipRender) {
+    wmStyle = s;
+    document.getElementById('wmFullBtn').classList.toggle('active', s === 0);
+    document.getElementById('wmSimpleBtn').classList.toggle('active', s === 1);
+    if (!skipRender) schedulePreview(15);
+  }
+
+  function setWmPos(p, skipRender) {
+    wmPos = p;
+    document.querySelectorAll('.pos-cell').forEach(c => c.classList.toggle('active', +c.dataset.pos === p));
+    document.getElementById('posLabel').textContent = '落点：' + (POS_NAMES[p] || '左下角');
+    if (!skipRender) schedulePreview(15);
+  }
+
+  function drawHistogram(csv) {
+    lastHistCsv = csv || '';
+    const cv = document.getElementById('histCanvas');
+    const ctx = cv.getContext('2d');
+    const w = cv.width, h = cv.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(220,225,218,0.08)';
+    ctx.lineWidth = 1;
+    [0.25, 0.5, 0.75].forEach(f => {
+      ctx.beginPath(); ctx.moveTo(w * f, 0); ctx.lineTo(w * f, h); ctx.stroke();
+    });
+    if (!csv) return;
+    const channels = csv.split(';');
+    const fills = ['rgba(228, 92, 82, 0.30)', 'rgba(84, 188, 124, 0.27)', 'rgba(88, 150, 238, 0.30)'];
+    const strokes = ['rgba(240, 112, 102, 0.78)', 'rgba(102, 206, 142, 0.74)', 'rgba(108, 168, 248, 0.78)'];
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    channels.forEach((chStr, ci) => {
+      const vals = chStr.split(',').map(Number);
+      if (vals.length < 2) return;
+      const step = w / (vals.length - 1);
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i < vals.length; i++) {
+        const y = h - Math.max(1, (vals[i] / 100) * (h - 3));
+        ctx.lineTo(i * step, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = fills[ci] || fills[0];
+      ctx.fill();
+      ctx.strokeStyle = strokes[ci] || strokes[0];
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function schedulePreview(delay = 35) {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, delay);
+  }
+
+  function fmtFrameCode(idx) { return String(idx + 1).padStart(2, '0') + 'A'; }
+
+  function renderFilmstrip() {
+    const wrap = document.getElementById('filmstripWrap');
+    const strip = document.getElementById('filmstrip');
+    const frame = document.getElementById('previewFrame');
+    if (!fileList || fileList.length <= 1) {
+      wrap.classList.remove('visible');
+      frame.classList.add('no-strip');
+      strip.innerHTML = '';
+      return;
+    }
+    wrap.classList.add('visible');
+    frame.classList.remove('no-strip');
+    const frag = document.createDocumentFragment();
+    fileList.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'thumb-item' + (item.i === currentIdx ? ' active' : '') + (item.skipped ? ' skipped' : '') + (item.overridden ? ' overridden' : '');
+      div.dataset.idx = item.i; div.title = item.name;
+      div.onclick = () => selectPhoto(item.i);
+      const img = document.createElement('img');
+      img.loading = 'lazy'; img.src = `/api/thumb?idx=${item.i}&token=${encodeURIComponent(API_TOKEN)}`;
+      const code = document.createElement('span');
+      code.className = 'thumb-code'; code.textContent = fmtFrameCode(item.i);
+      const ovDot = document.createElement('span');
+      ovDot.className = 'thumb-ov'; ovDot.title = '单张独立微调';
+      div.appendChild(img); div.appendChild(code); div.appendChild(ovDot);
+      frag.appendChild(div);
+    });
+    strip.innerHTML = '';
+    strip.appendChild(frag);
+    scrollActiveThumb();
+  }
+
+  function scrollActiveThumb() {
+    const active = document.querySelector('.thumb-item.active');
+    if (active) active.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+
+  function syncFilmstripActive() {
+    document.querySelectorAll('.thumb-item').forEach(el => el.classList.toggle('active', +el.dataset.idx === currentIdx));
+    scrollActiveThumb();
+  }
+
+  function updateOverrideVisual() {
+    const btn = document.getElementById('btnOverride');
+    btn.classList.toggle('ov-active', currentOverridden);
+    btn.textContent = currentOverridden ? '单张独立中' : '单张微调';
+    document.getElementById('btnSyncAll').style.display = (photoCount > 1 && (currentOverridden || overrideCount > 0)) ? 'inline-flex' : 'none';
+    updateLcdSummary();
+  }
+
+  function applyState(st) {
+    photoCount = st.count || 0;
+    currentIdx = st.index;
+    currentSkipped = !!st.skipped;
+    currentOverridden = !!st.overridden;
+    if (st.overrideCount !== undefined) overrideCount = st.overrideCount;
+    if (st.customPresets) { customPresets = st.customPresets; renderCustomPresets(); }
+    if (st.settings) applySettingsDto(st.settings);
+
+    if (st.files) { fileList = st.files; renderFilmstrip(); }
+    else syncFilmstripActive();
+
+    if (st.outputDir !== undefined) document.getElementById('txtOut').value = st.outputDir;
+    if (st.wmInfo) document.getElementById('wmInfoText').textContent = st.wmInfo;
+    if (st.status) document.getElementById('statusText').textContent = st.status;
+
+    document.getElementById('frameCode').textContent = photoCount > 0
+      ? `${fmtFrameCode(currentIdx)}/${String(photoCount).padStart(2, '0')}`
+      : 'NO ROLL';
+    document.getElementById('filmFrameEdge').textContent = photoCount > 0 ? fmtFrameCode(currentIdx) : '00A';
+    document.getElementById('photoCounter').textContent = photoCount > 0 ? st.fileName : 'STANDBY';
+    if (photoCount <= 0) document.getElementById('fileMeta').style.display = 'none';
+
+    document.getElementById('onboarding').style.display = photoCount > 0 ? 'none' : 'flex';
+    document.getElementById('previewFrame').style.display = photoCount > 0 ? 'block' : 'none';
+
+    if (photoCount > 0) document.getElementById('origImg').src = `/api/preview-orig?idx=${currentIdx}&token=${encodeURIComponent(API_TOKEN)}`;
+    else drawHistogram('');
+    updateSkipVisual();
+    updateOverrideVisual();
+    updateCompareVisual();
+  }
+
+  function updateSkipVisual() {
+    const btn = document.getElementById('btnSkip');
+    btn.classList.toggle('skip-active', currentSkipped);
+    btn.textContent = currentSkipped ? '已跳过 (X)' : '跳过';
+    document.getElementById('skippedBanner').style.display = (photoCount > 0 && currentSkipped) ? 'block' : 'none';
+    document.getElementById('previewFrame').classList.toggle('skipped-dim', currentSkipped);
+  }
+
+  function updateCompareVisual() {
+    const origEl = document.getElementById('origImg');
+    const lineEl = document.getElementById('splitLine');
+    const tL = document.getElementById('tagLeft');
+    const tR = document.getElementById('tagRight');
+    const showOrigFull = origCompare || spaceHeld;
+
+    document.getElementById('btnCompare').classList.toggle('active', showOrigFull);
+    document.getElementById('btnSplit').classList.toggle('active', splitMode && !showOrigFull);
+
+    if (showOrigFull) {
+      origEl.style.display = 'block'; origEl.style.clipPath = 'inset(0 0 0 0)';
+      lineEl.style.display = 'none'; tL.style.display = 'block';
+      tL.textContent = spaceHeld ? 'ORIG · 松开空格恢复' : 'ORIG · 原图对比';
+      tR.style.display = 'none';
+    } else if (splitMode) {
+      origEl.style.display = 'block'; origEl.style.clipPath = `inset(0 ${100 - splitPct}% 0 0)`;
+      lineEl.style.display = 'block'; lineEl.style.left = splitPct + '%';
+      tL.style.display = 'block'; tL.textContent = 'ORIG · 原图'; tR.style.display = 'block';
+    } else {
+      origEl.style.display = 'none'; lineEl.style.display = 'none';
+      tL.style.display = 'none'; tR.style.display = 'none';
+    }
+  }
+
+  function toggleOrigCompare() { if (photoCount <= 0) return; origCompare = !origCompare; updateCompareVisual(); }
+  function toggleSplit() { if (photoCount <= 0) return; splitMode = !splitMode; if (splitMode) origCompare = false; updateCompareVisual(); }
+
+  async function toggleOverride() {
+    if (photoCount <= 0) return;
+    const r = await api('/api/toggle-override', {});
+    if (r.ok) {
+      currentOverridden = !!r.overridden;
+      overrideCount = r.overrideCount || 0;
+      if (r.settings) applySettingsDto(r.settings);
+      const thumb = document.querySelector(`.thumb-item[data-idx="${r.index}"]`);
+      if (thumb) thumb.classList.toggle('overridden', currentOverridden);
+      if (fileList[r.index]) fileList[r.index].overridden = currentOverridden;
+      if (r.status) document.getElementById('statusText').textContent = r.status;
+      updateOverrideVisual();
+      showToast(currentOverridden ? 'SINGLE MODE · 当前帧已开启独立微调' : 'GLOBAL MODE · 已恢复跟随全局参数');
+      renderPreview();
+    }
+  }
+
+  async function syncAll() {
+    if (photoCount <= 0) return;
+    const r = await api('/api/sync-all', getSettings());
+    if (r.ok) {
+      currentOverridden = false;
+      overrideCount = 0;
+      if (r.files) { fileList = r.files; renderFilmstrip(); }
+      if (r.status) document.getElementById('statusText').textContent = r.status;
+      updateOverrideVisual();
+      showToast('SYNCED · 已将当前参数同步至全场照片');
+    }
+  }
+
+  async function renderPreview() {
+    const cfg = getSettings();
+    if (photoCount <= 0) { await api('/api/save-settings', cfg); return; }
+    if (previewAbort) previewAbort.abort();
+    previewAbort = new AbortController();
+    try {
+      const resp = await fetch('/api/preview-img', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SII-Token': API_TOKEN },
+        body: JSON.stringify(cfg), signal: previewAbort.signal
+      });
+      if (!resp.ok || resp.status === 204) return;
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const img = document.getElementById('previewImg');
+      const oldUrl = previewBlobUrl;
+      previewBlobUrl = url;
+      img.onload = () => { if (oldUrl) URL.revokeObjectURL(oldUrl); };
+      img.src = url;
+
+      const info = decodeURIComponent(resp.headers.get('X-Preview-Info') || '');
+      const wmInfo = decodeURIComponent(resp.headers.get('X-Wm-Info') || '');
+      const chosen = resp.headers.get('X-Wm-Chosen') || 'NONE';
+      const ms = resp.headers.get('X-Render-Ms') || '';
+      const hist = resp.headers.get('X-Hist') || '';
+      const fMeta = decodeURIComponent(resp.headers.get('X-File-Meta') || '');
+
+      if (hist) drawHistogram(hist);
+      const fmEl = document.getElementById('fileMeta');
+      if (fMeta) { fmEl.textContent = fMeta; fmEl.style.display = 'inline'; } else fmEl.style.display = 'none';
+      if (wmInfo) document.getElementById('wmInfoText').textContent = wmInfo;
+      const badge = document.getElementById('previewBadge');
+      badge.style.display = 'inline-flex';
+      document.getElementById('previewBadgeText').textContent = ms ? `${info} · ${ms}ms` : info;
+      document.getElementById('lumDot').className = 'lum-dot' + (chosen === 'BLACK' ? ' black' : (chosen === 'NONE' ? ' none' : ''));
+    } catch (e) { if (e.name !== 'AbortError') console.error(e); }
+  }
+
+  async function pickFolder() { const st = await api('/api/pick-folder', {}); if (st.ok) { resetZoom(); applyState(st); renderPreview(); } }
+  async function pickPhotos() { const st = await api('/api/pick-photos', {}); if (st.ok) { resetZoom(); applyState(st); renderPreview(); } }
+  async function pickOutput() { const st = await api('/api/pick-output', { outputDir: document.getElementById('txtOut').value }); if (st.ok && st.outputDir) document.getElementById('txtOut').value = st.outputDir; }
+  async function onOutEdited() { await api('/api/set-output', { outputDir: document.getElementById('txtOut').value.trim() }); }
+  async function pickCustomWm(isWhite) {
+    const st = await api('/api/pick-wm', { isWhite });
+    if (st.ok) { if (st.wmInfo) document.getElementById('wmInfoText').textContent = st.wmInfo; showToast('CUSTOM STAMP LOADED · 已加载自定义水印'); renderPreview(); }
+    else if (st.error) showToast(st.error);
+  }
+  async function resetWm() {
+    const st = await api('/api/reset-wm', {});
+    if (st.ok) { if (st.wmInfo) document.getElementById('wmInfoText').textContent = st.wmInfo; showToast('DEFAULT STAMP RESTORED · 已恢复内置水印'); renderPreview(); }
+  }
+  async function navPhoto(delta) { if (photoCount <= 0) return; const st = await api('/api/nav', { delta }); if (st.ok) { resetZoom(); applyState(st); renderPreview(); } }
+  async function selectPhoto(index) { if (photoCount <= 0 || index === currentIdx) return; const st = await api('/api/select', { index }); if (st.ok) { resetZoom(); applyState(st); renderPreview(); } }
+  async function toggleSkip() {
+    if (photoCount <= 0) return;
+    const st = await api('/api/toggle-skip', {});
+    if (st.ok) {
+      currentSkipped = !!st.skipped; updateSkipVisual();
+      const thumb = document.querySelector(`.thumb-item[data-idx="${st.index}"]`);
+      if (thumb) thumb.classList.toggle('skipped', currentSkipped);
+      if (fileList[st.index]) fileList[st.index].skipped = currentSkipped;
+      if (st.status) document.getElementById('statusText').textContent = st.status;
+    }
+  }
+  async function openOutput() { const r = await api('/api/open-output', { outputDir: document.getElementById('txtOut').value.trim() }); if (!r.ok && r.error) showToast(r.error); }
+
+  async function startBatch() {
+    const cfg = getSettings();
+    const r = await api('/api/start-batch', cfg);
+    if (!r.ok) { showToast(r.error || '无法开始批量处理'); return; }
+    document.getElementById('btnStart').disabled = true;
+    document.getElementById('btnCancel').disabled = false;
+    document.getElementById('progTrack').style.display = 'block';
+    document.getElementById('progFill').style.width = '0%';
+    pollBatch();
+  }
+  async function cancelBatch() { await api('/api/cancel-batch', {}); document.getElementById('statusText').textContent = 'CANCELING · 正在取消当前任务...'; }
+  function pollBatch() {
+    clearTimeout(batchPollTimer);
+    batchPollTimer = setTimeout(async () => {
+      const s = await api('/api/batch-status');
+      const pct = s.total > 0 ? Math.round((s.done / s.total) * 100) : 0;
+      document.getElementById('progFill').style.width = pct + '%';
+      document.getElementById('statusText').textContent = s.status;
+      if (s.running) pollBatch();
+      else {
+        document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnCancel').disabled = true;
+        setTimeout(() => { document.getElementById('progTrack').style.display = 'none'; }, 1500);
+        if (s.doneMsg) showToast(s.doneMsg);
+      }
+    }, 150);
+  }
+
+  function openHelp() { document.getElementById('helpModal').classList.add('open'); }
+  function closeHelp() { document.getElementById('helpModal').classList.remove('open'); }
+
+  const pFrame = document.getElementById('previewFrame');
+  const vp = document.getElementById('viewport');
+  const splitLine = document.getElementById('splitLine');
+
+  function updateTransform() {
+    pFrame.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    const zt = document.getElementById('zoomToast');
+    zt.style.display = zoom > 1.02 ? 'block' : 'none';
+    zt.textContent = `${Math.round(zoom * 100)}% · DBL-CLICK RESET`;
+  }
+  function resetZoom() { zoom = 1; panX = 0; panY = 0; updateTransform(); }
+
+  vp.addEventListener('wheel', e => {
+    if (photoCount <= 0) return;
+    e.preventDefault();
+    const next = Math.max(1, Math.min(6, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    if (next <= 1.04) { resetZoom(); return; }
+    zoom = next; updateTransform();
+  }, { passive: false });
+
+  splitLine.addEventListener('mousedown', e => { e.stopPropagation(); draggingSplit = true; });
+  pFrame.addEventListener('mousedown', e => { if (draggingSplit || zoom <= 1.02) return; isPanning = true; sx = e.clientX - panX; sy = e.clientY - panY; pFrame.classList.add('panning'); });
+  window.addEventListener('mousemove', e => {
+    if (draggingSplit) {
+      const rect = pFrame.getBoundingClientRect();
+      splitPct = Math.max(2, Math.min(98, ((e.clientX - rect.left) / rect.width) * 100));
+      updateCompareVisual(); return;
+    }
+    if (!isPanning) return;
+    panX = e.clientX - sx; panY = e.clientY - sy; updateTransform();
+  });
+  window.addEventListener('mouseup', () => { draggingSplit = false; isPanning = false; pFrame.classList.remove('panning'); });
+  pFrame.addEventListener('dblclick', resetZoom);
+
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); navPhoto(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); navPhoto(1); }
+    else if (e.key === ' ' && !spaceHeld && photoCount > 0) { e.preventDefault(); spaceHeld = true; updateCompareVisual(); }
+    else if ((e.key === 'v' || e.key === 'V') && photoCount > 0) { e.preventDefault(); toggleSplit(); }
+    else if ((e.key === 'o' || e.key === 'O') && photoCount > 0) { e.preventDefault(); toggleOverride(); }
+    else if ((e.key === 'x' || e.key === 'X') && photoCount > 0) { e.preventDefault(); toggleSkip(); }
+    else if (e.key === 'Escape') closeHelp();
+  });
+  window.addEventListener('keyup', e => { if (e.key === ' ' && spaceHeld) { spaceHeld = false; updateCompareVisual(); } });
+
+  ['dragenter', 'dragover'].forEach(ev => vp.addEventListener(ev, e => { e.preventDefault(); vp.classList.add('drag-over'); }));
+  ['dragleave', 'drop'].forEach(ev => vp.addEventListener(ev, e => { e.preventDefault(); vp.classList.remove('drag-over'); }));
+  vp.addEventListener('drop', async e => {
+    const files = Array.from(e.dataTransfer.files || []).filter(f => /\.(jpe?g|png)$/i.test(f.name));
+    if (!files.length) { showToast('请拖入 JPG/PNG 照片文件（整文件夹请点「导入」）'); return; }
+    showToast(`LOADING ${files.length} FRAMES...`);
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      await fetch(`/api/drop-upload?name=${encodeURIComponent(f.name)}&first=${i === 0 ? 1 : 0}`, { method: 'POST', headers: { 'X-SII-Token': API_TOKEN }, body: f });
+    }
+    const st = await api('/api/drop-commit', {});
+    if (st.ok) { resetZoom(); applyState(st); renderPreview(); showToast(`ROLL LOADED · ${st.count} FRAMES`); }
+  });
+
+  async function init() {
+    try {
+      if (localStorage.getItem('sii_theme') === 'light') {
+        document.documentElement.classList.add('light');
+        document.getElementById('btnTheme').textContent = '黑漆';
+      }
+    } catch {}
+    drawHistogram('');
+    const st = await api('/api/init');
+    applyState(st);
+    if (photoCount > 0) renderPreview();
+    setInterval(() => fetch('/api/ping', { headers: { 'X-SII-Token': API_TOKEN } }).catch(() => {}), 3000);
+  }
+  window.addEventListener('beforeunload', () => navigator.sendBeacon(`/api/shutdown?token=${encodeURIComponent(API_TOKEN)}`));
+  init();
+</script>
+</body>
+</html>
