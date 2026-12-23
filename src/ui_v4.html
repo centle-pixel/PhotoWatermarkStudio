@@ -677,6 +677,27 @@
     padding: 3px 0 4px; flex-shrink: 0;
   }
   .filmstrip-wrap.visible { display: flex; }
+  .film-filter-bar { display: flex; align-items: center; justify-content: space-between; padding: 3px 12px; background: var(--bg-panel); border-bottom: 1px solid var(--border-subtle); font-size: 11px; gap: 8px; }
+  .film-filter-pills { display: flex; gap: 4px; align-items: center; }
+  .ff-btn { padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border-subtle); background: transparent; color: var(--text-dim); cursor: pointer; font-size: 11px; }
+  .ff-btn.active { border-color: var(--brass); color: var(--brass); background: rgba(217,144,65,0.12); }
+  .thumb-item.picked { border-color: #3ca370 !important; }
+  .thumb-item.picked::after { content: '★'; position: absolute; top: 2px; right: 3px; font-size: 9px; color: #3ca370; text-shadow: 0 1px 2px #000; }
+  .thumb-item.rejected { opacity: 0.38; filter: grayscale(0.8); border-color: #c84b4b !important; }
+  .thumb-item.rejected::after { content: '✕'; position: absolute; top: 2px; right: 3px; font-size: 9px; color: #e05a5a; text-shadow: 0 1px 2px #000; }
+  .thumb-item.is-ref::before { content: 'REF'; position: absolute; top: 2px; left: 3px; font-size: 8px; padding: 0 3px; border-radius: 2px; background: var(--brass); color: #111; font-weight: 700; z-index: 2; }
+  .curve-wrap { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+  .curve-ch-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .curve-ch-pills { display: flex; gap: 4px; }
+  .curve-ch-btn { padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border-subtle); background: transparent; color: var(--text-dim); font-size: 11px; cursor: pointer; }
+  .curve-ch-btn.active { border-color: var(--brass); color: var(--text-main); background: rgba(217,144,65,0.16); }
+  #curveCanvas { width: 100%; height: 148px; background: #141311; border: 1px solid var(--border-subtle); border-radius: 4px; cursor: crosshair; display: block; }
+  .curve-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+  .curve-pbtn { flex: 1; padding: 3px 4px; border-radius: 4px; border: 1px solid var(--border-subtle); background: transparent; color: var(--text-dim); font-size: 10px; cursor: pointer; }
+  .curve-pbtn:hover { border-color: var(--brass); color: var(--text-main); }
+  .loupe-box { position: absolute; width: 220px; height: 220px; border: 2px solid var(--brass); border-radius: 8px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,0.65); pointer-events: none; display: none; z-index: 30; background: #000; }
+  .loupe-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .loupe-tag { position: absolute; bottom: 4px; left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 3px; background: rgba(0,0,0,0.72); color: var(--brass); font-family: monospace; }
   .sprocket-rail {
     height: 11px; width: 100%;
     display: flex; align-items: center; justify-content: space-between;
@@ -762,7 +783,7 @@
       <div class="brand-left">
         <span class="leica-jewel"></span>
         <span class="brand-name">SII LAB</span>
-        <span class="brand-ver">M-4.6</span>
+        <span class="brand-ver">M-4.7</span>
       </div>
       <div class="row" style="gap:5px;">
         <button class="btn btn-sm" id="btnTheme" onclick="toggleTheme()" title="切换黑漆机身 / 银铬机身">银铬</button>
@@ -807,6 +828,12 @@
         <div class="custom-preset-bar" id="customPresetBar">
           <button class="cp-add" onclick="openSavePreset()" title="保存当前调色参数为自定义预设">+ 存为预设</button>
         </div>
+        <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap">
+          <button class="mini-flag" id="btnOverride" onclick="toggleOverride()" title="开启后仅微调当前单张，快捷键 O" style="flex:1;justify-content:center">单张微调</button>
+          <button class="mini-flag" id="btnSyncAll" onclick="syncAll()" style="display:none;flex:1;justify-content:center" title="将当前参数同步到全场所有照片">同步全场</button>
+          <button class="mini-flag" id="btnSetRef" onclick="toggleReference()" title="设当前照片为光线参考基准" style="flex:1;justify-content:center">设基准</button>
+          <button class="mini-flag" id="btnAlignAll" onclick="alignAll()" style="display:none;flex:1;justify-content:center" title="向基准图自动对齐曝光与色温">对齐全组</button>
+        </div>
         <div class="cp-input-row" id="cpInputRow">
           <input id="txtPresetName" class="field" placeholder="输入预设名 (如: 报告厅)" onkeydown="if(event.key==='Enter') confirmSavePreset()">
           <button class="btn btn-sm btn-primary" onclick="confirmSavePreset()">保存</button>
@@ -821,6 +848,7 @@
             <span class="sec-title">LIGHT · <b>光影</b></span>
             <div class="sec-tools" onclick="event.stopPropagation()">
               <button class="mini-flag on" id="btnAutoExp" onclick="toggleFlag('autoExposure')" title="根据画面中值自动平衡曝光"><span class="flag-dot"></span>自动曝光</button>
+              <button class="mini-flag" id="btnToggleCurve" onclick="toggleCurvePanel()" title="展开/收起明暗与通道曲线"><span class="flag-dot"></span>曲线</button>
               <span class="chev" onclick="toggleSec('sec-light')">▾</span>
             </div>
           </div>
@@ -849,6 +877,29 @@
               <span class="dial-name">黑色色阶</span>
               <input type="range" class="dial" id="slBlacks" min="-30" max="30" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
               <span class="dial-val" id="vBlacks">0</span>
+            </div>
+            <div class="dial-row">
+              <span class="dial-name">HDR 质感</span>
+              <input type="range" class="dial" id="slHdr" min="0" max="100" value="0" data-def="0" oninput="onSlider(true)" ondblclick="resetSlider(this,true)">
+              <span class="dial-val" id="vHdr">0</span>
+            </div>
+            <div class="curve-wrap" id="curvePanel" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border-subtle)">
+              <div class="curve-ch-row">
+                <div class="curve-ch-pills">
+                  <button class="curve-ch-btn active" data-ch="rgb" onclick="setCurveChannel('rgb')">明暗</button>
+                  <button class="curve-ch-btn" data-ch="r" onclick="setCurveChannel('r')" style="color:#e56b6b">R</button>
+                  <button class="curve-ch-btn" data-ch="g" onclick="setCurveChannel('g')" style="color:#5ec285">G</button>
+                  <button class="curve-ch-btn" data-ch="b" onclick="setCurveChannel('b')" style="color:#659be8">B</button>
+                </div>
+                <button class="curve-ch-btn" onclick="resetCurrentCurve()" title="重置当前通道曲线">重置</button>
+              </div>
+              <canvas id="curveCanvas" width="240" height="136"></canvas>
+              <div class="curve-presets">
+                <button class="curve-pbtn" onclick="applyCurvePreset('linear')">线性</button>
+                <button class="curve-pbtn" onclick="applyCurvePreset('scurve')">胶片 S</button>
+                <button class="curve-pbtn" onclick="applyCurvePreset('matte')">哑光抬黑</button>
+                <button class="curve-pbtn" onclick="applyCurvePreset('bright')">通透提亮</button>
+              </div>
             </div>
           </div>
         </section>
@@ -1006,32 +1057,32 @@
           <input id="txtOut" class="field" placeholder="默认导出至「成片」目录" onchange="onOutEdited()">
           <button class="btn btn-sm" onclick="pickOutput()">浏览</button>
         </div>
-        <div class="row">
-          <span class="row-lbl">尺寸</span>
-          <select id="selSize" class="field" onchange="onSizeSelect()">
-            <option value="0">原图尺寸（不缩放）</option>
-            <option value="3840">4K 高清 · 3840px</option>
-            <option value="2048">公众号 · 2048px</option>
-            <option value="1600">朋友圈 · 1600px</option>
-            <option value="custom">自定义长边像素...</option>
-          </select>
+        <div class="row" style="align-items:flex-start;">
+          <span class="row-lbl" style="padding-top:4px;">尺寸</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1" id="sizeGroup">
+            <button class="curve-ch-btn active" data-val="0" onclick="setSizeOpt('0')">原图</button>
+            <button class="curve-ch-btn" data-val="3840" onclick="setSizeOpt('3840')">3840px</button>
+            <button class="curve-ch-btn" data-val="2048" onclick="setSizeOpt('2048')">2048px</button>
+            <button class="curve-ch-btn" data-val="1600" onclick="setSizeOpt('1600')">1600px</button>
+            <button class="curve-ch-btn" data-val="custom" onclick="setSizeOpt('custom')">自定义</button>
+          </div>
         </div>
         <div class="row" id="rowCustomPx" style="display:none">
           <span class="row-lbl">长边</span>
           <input id="txtCustomPx" type="number" min="320" max="12000" step="100" value="2560" class="field" onchange="schedulePreview()">
           <span style="color:var(--ink-dim);font-family:var(--mono);font-size:11px;">px</span>
         </div>
-        <div class="row">
-          <span class="row-lbl">体积</span>
-          <select id="selSizeCap" class="field" onchange="onSizeCapSelect()">
-            <option value="0">不限制（按画质导出）</option>
-            <option value="500">≤ 500 KB（网页小图）</option>
-            <option value="1024">≤ 1 MB（极速上传）</option>
-            <option value="2048">≤ 2 MB（公众号推荐）</option>
-            <option value="5120">≤ 5 MB（高清归档）</option>
-            <option value="10240">≤ 10 MB（平台上限）</option>
-            <option value="custom">自定义上限 (MB)...</option>
-          </select>
+        <div class="row" style="align-items:flex-start;">
+          <span class="row-lbl" style="padding-top:4px;">体积</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1" id="sizeCapGroup">
+            <button class="curve-ch-btn active" data-val="0" onclick="setSizeCapOpt('0')">不限</button>
+            <button class="curve-ch-btn" data-val="500" onclick="setSizeCapOpt('500')">≤500K</button>
+            <button class="curve-ch-btn" data-val="1024" onclick="setSizeCapOpt('1024')">≤1M</button>
+            <button class="curve-ch-btn" data-val="2048" onclick="setSizeCapOpt('2048')">≤2M</button>
+            <button class="curve-ch-btn" data-val="5120" onclick="setSizeCapOpt('5120')">≤5M</button>
+            <button class="curve-ch-btn" data-val="10240" onclick="setSizeCapOpt('10240')">≤10M</button>
+            <button class="curve-ch-btn" data-val="custom" onclick="setSizeCapOpt('custom')">自定义</button>
+          </div>
         </div>
         <div class="row" id="rowCustomMB" style="display:none">
           <span class="row-lbl">上限</span>
@@ -1041,13 +1092,13 @@
         <div style="font-size:11px;color:var(--ink-dim);line-height:1.55;">
           设置体积上限后，自动二分查找最高可用画质；若原图过大仍超标，自动等比缩图确保单张不超限。同名冲突自动追加 _1，并生成 导出清单.csv。
         </div>
-        <div class="row" style="margin-top:2px;">
-          <span class="row-lbl">EXIF</span>
-          <select id="selExif" class="field" onchange="schedulePreview()">
-            <option value="0">安全保留（去GPS/序列号）</option>
-            <option value="1">仅保留版权与拍摄时间</option>
-            <option value="2">全部剥离（最小体积）</option>
-          </select>
+        <div class="row" style="margin-top:2px;align-items:flex-start;">
+          <span class="row-lbl" style="padding-top:4px;">EXIF</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1" id="exifGroup">
+            <button class="curve-ch-btn active" data-val="0" onclick="setExifOpt(0)" title="去GPS与序列号">安全保留</button>
+            <button class="curve-ch-btn" data-val="1" onclick="setExifOpt(1)">仅版权</button>
+            <button class="curve-ch-btn" data-val="2" onclick="setExifOpt(2)">全剥离</button>
+          </div>
         </div>
         <div class="row" style="margin-top:2px;">
           <span class="row-lbl">前缀</span>
@@ -1088,11 +1139,12 @@
         </div>
       </div>
       <div class="top-right">
-        <button class="top-toggle" id="btnOverride" onclick="toggleOverride()" title="开启后仅微调当前单张（调色与水印位置独立），快捷键 O">单张微调</button>
-        <button class="top-toggle" id="btnSyncAll" onclick="syncAll()" style="display:none" title="将当前参数覆盖同步到全场所有照片">同步全场</button>
+        <button class="top-toggle" id="btnLoupe" onclick="toggleLoupe()" title="100% 细节放大镜 (Z)">放大镜</button>
         <button class="top-toggle" id="btnSplit" onclick="toggleSplit()" title="拖动中线分屏对比 (V)">分屏</button>
         <button class="top-toggle" id="btnCompare" onclick="toggleOrigCompare()" title="按住空格也可 0 延迟看原图">原图</button>
-        <button class="top-toggle" id="btnSkip" onclick="toggleSkip()" title="标记跳过此张 (X)">跳过</button>
+        <span class="top-div"></span>
+        <button class="top-toggle" id="btnPick" onclick="setPhotoFlag('pick')" title="标为精选 (P)">精选</button>
+        <button class="top-toggle" id="btnReject" onclick="setPhotoFlag('reject')" title="标为废片并跳下一张 (X)">废片</button>
         <span class="tele-badge" id="previewBadge" style="display:none">
           <span class="lum-dot" id="lumDot"></span>
           <span id="previewBadgeText"></span>
@@ -1134,11 +1186,23 @@
       </div>
 
       <div class="skipped-banner" id="skippedBanner">SKIPPED · 导出时忽略</div>
+      <div class="loupe-box" id="loupeBox"><img id="loupeImg" alt="100%"><span class="loupe-tag">100% · Z 关闭</span></div>
       <div class="zoom-toast" id="zoomToast">100% · DBL-CLICK RESET</div>
     </div>
 
     <!-- Authentic 35mm Film Gate -->
     <div class="filmstrip-wrap" id="filmstripWrap">
+      <div class="film-filter-bar">
+        <div class="film-filter-pills">
+          <button class="ff-btn active" data-ff="all" onclick="setFilmFilter('all')">全部</button>
+          <button class="ff-btn" data-ff="pick" onclick="setFilmFilter('pick')">仅精选</button>
+          <button class="ff-btn" data-ff="keep" onclick="setFilmFilter('keep')">隐藏废片</button>
+          <span id="cullSummary" style="color:var(--text-dim);margin-left:6px"></span>
+        </div>
+        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--text-dim)">
+          <input type="checkbox" id="chkExportPicked" onchange="toggleExportPicked(this.checked)"> 仅导出精选(P)
+        </label>
+      </div>
       <div class="sprocket-rail"><span class="film-edge-txt">SII FILM 400</span><span class="film-edge-txt">SAFETY FILM ▶</span></div>
       <div class="filmstrip" id="filmstrip"></div>
       <div class="sprocket-rail"><span class="film-edge-txt" id="filmFrameEdge">01A</span><span class="film-edge-txt">EXIF PRESERVED</span></div>
@@ -1189,20 +1253,23 @@
 <script>
   const API_TOKEN = new URLSearchParams(location.search).get('token') || '';
   const PRESETS = {
-    raw:    [false, false, false, false,   0,  0,   0,   0,  0,   0,  0,   0,  0,  0,  0,  0,  0],
-    event:  [true,  true,  true,  false,   0, 14,  -8,  10,  0,   0,  0,  12,  8, 20,  0,  4,  0],
-    indoor: [true,  true,  true,  false,  12, 12, -12,  16,  0,  -8,  6,  10,  6, 18,  0,  2,  0],
-    night:  [true,  true,  true,  false,  -6, 20, -24,  28, -4,   0,  0,  14, 14, 24,  0,  8,  0],
-    film:   [true,  true,  false, false,   4, 10, -14,  12,  0,  10,  4,   8,  4, 12, 16, 14, 16],
-    bw:     [true,  true,  false, true,    4, 28, -12,  14, -6,   0,  0,   0, 18, 24,  0, 12, 12]
+    raw:    [false, false, false, false,   0,  0,   0,   0,  0,   0,  0,   0,  0,  0,  0,  0,  0,  0],
+    event:  [true,  true,  true,  false,   0, 14,  -8,  10,  0,   0,  0,  12,  8, 20,  0,  4,  0,  0],
+    indoor: [true,  true,  true,  false,  12, 12, -12,  16,  0,  -8,  6,  10,  6, 18,  0,  2,  0,  0],
+    night:  [true,  true,  true,  false,  -6, 20, -24,  28, -4,   0,  0,  14, 14, 24,  0,  8,  0,  0],
+    film:   [true,  true,  false, false,   4, 10, -14,  12,  0,  10,  4,   8,  4, 12, 16, 14, 16,  0],
+    bw:     [true,  true,  false, true,    4, 28, -12,  14, -6,   0,  0,   0, 18, 24,  0, 12, 12,  0]
   };
-  const SLIDER_IDS = ['slEV','slContrast','slHigh','slShad','slBlacks','slWarm','slTint','slVib','slClarity','slSharp','slFade','slVig','slGrain'];
+  const SLIDER_IDS = ['slEV','slContrast','slHigh','slShad','slBlacks','slWarm','slTint','slVib','slClarity','slSharp','slFade','slVig','slGrain','slHdr'];
   const POS_NAMES = ['左下角', '右下角', '左上角', '右上角'];
 
   let enableRetouch = true, autoExposure = true, autoWB = true, monochrome = false;
   let wmMode = 0, wmStyle = 0, wmPos = 0;
   let photoCount = 0, currentIdx = -1, currentSkipped = false, currentOverridden = false, overrideCount = 0;
   let fileList = [], customPresets = [];
+  let filmFilter = 'all', refIdx = -1, loupeMode = false, loupeTimer = null;
+  let curveState = { rgb: [[0,0],[255,255]], r: [[0,0],[255,255]], g: [[0,0],[255,255]], b: [[0,0],[255,255]] };
+  let activeCurveCh = 'rgb', dragCurveIdx = -1;
   let previewTimer = null, batchPollTimer = null;
   let previewAbort = null, previewBlobUrl = null;
   let origCompare = false, spaceHeld = false, splitMode = false, splitPct = 50, draggingSplit = false;
@@ -1224,23 +1291,31 @@
     if (lastHistCsv) drawHistogram(lastHistCsv);
   }
 
-  function onSizeSelect() {
-    document.getElementById('rowCustomPx').style.display = document.getElementById('selSize').value === 'custom' ? 'flex' : 'none';
-    schedulePreview();
+  let sizeOpt = '0', sizeCapOpt = '0', exifOpt = 0;
+  function setSizeOpt(v, silent) {
+    sizeOpt = '' + v;
+    document.querySelectorAll('#sizeGroup .curve-ch-btn').forEach(b => b.classList.toggle('active', b.dataset.val === sizeOpt));
+    document.getElementById('rowCustomPx').style.display = sizeOpt === 'custom' ? 'flex' : 'none';
+    if (!silent) schedulePreview();
   }
-  function onSizeCapSelect() {
-    document.getElementById('rowCustomMB').style.display = document.getElementById('selSizeCap').value === 'custom' ? 'flex' : 'none';
-    schedulePreview();
+  function setSizeCapOpt(v, silent) {
+    sizeCapOpt = '' + v;
+    document.querySelectorAll('#sizeCapGroup .curve-ch-btn').forEach(b => b.classList.toggle('active', b.dataset.val === sizeCapOpt));
+    document.getElementById('rowCustomMB').style.display = sizeCapOpt === 'custom' ? 'flex' : 'none';
+    if (!silent) schedulePreview();
+  }
+  function setExifOpt(v, silent) {
+    exifOpt = +v || 0;
+    document.querySelectorAll('#exifGroup .curve-ch-btn').forEach(b => b.classList.toggle('active', +b.dataset.val === exifOpt));
+    if (!silent) schedulePreview();
   }
   function getExportMaxSide() {
-    const v = document.getElementById('selSize').value;
-    if (v === 'custom') return Math.max(320, Math.min(12000, +document.getElementById('txtCustomPx').value || 2560));
-    return +v || 0;
+    if (sizeOpt === 'custom') return Math.max(320, Math.min(12000, +document.getElementById('txtCustomPx').value || 2560));
+    return +sizeOpt || 0;
   }
   function getMaxFileSizeKB() {
-    const v = document.getElementById('selSizeCap').value;
-    if (v === 'custom') return Math.max(100, Math.round((+document.getElementById('txtCustomMB').value || 2) * 1024));
-    return +v || 0;
+    if (sizeCapOpt === 'custom') return Math.max(100, Math.round((+document.getElementById('txtCustomMB').value || 2) * 1024));
+    return +sizeCapOpt || 0;
   }
 
   async function api(path, body) {
@@ -1269,6 +1344,11 @@
       shadows: +document.getElementById('slShad').value,
       contrast: +document.getElementById('slContrast').value,
       blacks: +document.getElementById('slBlacks').value,
+      hdr: +document.getElementById('slHdr').value,
+      curveRgb: serializeCurve(curveState.rgb),
+      curveR: serializeCurve(curveState.r),
+      curveG: serializeCurve(curveState.g),
+      curveB: serializeCurve(curveState.b),
       warmth: +document.getElementById('slWarm').value,
       tint: +document.getElementById('slTint').value,
       vibrance: +document.getElementById('slVib').value,
@@ -1286,7 +1366,7 @@
       exportPrefix: document.getElementById('txtPrefix').value.trim(),
       jpegQuality: +document.getElementById('slJpgQ').value,
       maxFileSizeKB: getMaxFileSizeKB(),
-      exifMode: +document.getElementById('selExif').value,
+      exifMode: exifOpt,
       outputDir: document.getElementById('txtOut').value.trim()
     };
   }
@@ -1302,6 +1382,12 @@
     document.getElementById('slShad').value = c.shadows;
     document.getElementById('slContrast').value = c.contrast;
     document.getElementById('slBlacks').value = c.blacks;
+    document.getElementById('slHdr').value = c.hdr || 0;
+    curveState.rgb = parseCurve(c.curveRgb);
+    curveState.r = parseCurve(c.curveR);
+    curveState.g = parseCurve(c.curveG);
+    curveState.b = parseCurve(c.curveB);
+    drawCurveCanvas();
     document.getElementById('slWarm').value = c.warmth;
     document.getElementById('slTint').value = c.tint;
     document.getElementById('slVib').value = c.vibrance;
@@ -1317,25 +1403,21 @@
 
     const stdSizes = [0, 3840, 2048, 1600];
     if (stdSizes.includes(c.exportMaxSide)) {
-      document.getElementById('selSize').value = '' + c.exportMaxSide;
-      document.getElementById('rowCustomPx').style.display = 'none';
+      setSizeOpt('' + c.exportMaxSide, true);
     } else {
-      document.getElementById('selSize').value = 'custom';
       document.getElementById('txtCustomPx').value = c.exportMaxSide;
-      document.getElementById('rowCustomPx').style.display = 'flex';
+      setSizeOpt('custom', true);
     }
     const kb = c.maxFileSizeKB || 0;
     const stdCaps = [0, 500, 1024, 2048, 5120, 10240];
     if (stdCaps.includes(kb)) {
-      document.getElementById('selSizeCap').value = '' + kb;
-      document.getElementById('rowCustomMB').style.display = 'none';
+      setSizeCapOpt('' + kb, true);
     } else {
-      document.getElementById('selSizeCap').value = 'custom';
       document.getElementById('txtCustomMB').value = (kb / 1024).toFixed(1);
-      document.getElementById('rowCustomMB').style.display = 'flex';
+      setSizeCapOpt('custom', true);
     }
     document.getElementById('slJpgQ').value = c.jpegQuality;
-    document.getElementById('selExif').value = c.exifMode !== undefined ? c.exifMode : 0;
+    setExifOpt(c.exifMode !== undefined ? c.exifMode : 0, true);
     setWmMode(c.wmMode, true);
     setWmStyle(c.wmStyle, true);
     setWmPos(c.wmPos, true);
@@ -1365,6 +1447,7 @@
       ['slShad', 'vShad', signed],
       ['slContrast', 'vContrast', signed],
       ['slBlacks', 'vBlacks', signed],
+      ['slHdr', 'vHdr', v => '' + v],
       ['slWarm', 'vWarm', signed],
       ['slTint', 'vTint', signed],
       ['slVib', 'vVib', signed],
@@ -1406,8 +1489,77 @@
     updateLcdSummary();
   }
 
+  function toggleCurvePanel() {
+    const p = document.getElementById('curvePanel');
+    const b = document.getElementById('btnToggleCurve');
+    const show = p.style.display === 'none';
+    p.style.display = show ? 'flex' : 'none';
+    if (b) b.classList.toggle('on', show);
+    if (show) drawCurveCanvas();
+  }
+  function isLinearCurve(pts) {
+    return !pts || (pts.length === 2 && pts[0][0] === 0 && pts[0][1] === 0 && pts[1][0] === 255 && pts[1][1] === 255);
+  }
+  function serializeCurve(pts) {
+    if (!pts || pts.length < 2) return '0,0;255,255';
+    return pts.map(p => `${Math.round(p[0])},${Math.round(p[1])}`).join(';');
+  }
+  function parseCurve(str) {
+    if (!str) return [[0,0],[255,255]];
+    const pts = str.split(';').map(t => t.split(',').map(Number)).filter(a => a.length === 2 && !isNaN(a[0]) && !isNaN(a[1]));
+    pts.sort((a, b) => a[0] - b[0]);
+    return pts.length >= 2 ? pts : [[0,0],[255,255]];
+  }
+  function setCurveChannel(ch) {
+    activeCurveCh = ch;
+    document.querySelectorAll('.curve-ch-btn[data-ch]').forEach(b => b.classList.toggle('active', b.dataset.ch === ch));
+    drawCurveCanvas();
+  }
+  function resetCurrentCurve() {
+    curveState[activeCurveCh] = [[0,0],[255,255]];
+    drawCurveCanvas(); syncPresetHighlight(); schedulePreview(15);
+  }
+  function applyCurvePreset(name) {
+    if (name === 'linear') curveState[activeCurveCh] = [[0,0],[255,255]];
+    else if (name === 'scurve') curveState[activeCurveCh] = [[0,0],[64,52],[192,208],[255,255]];
+    else if (name === 'matte') curveState[activeCurveCh] = [[0,24],[64,66],[192,196],[255,248]];
+    else if (name === 'bright') curveState[activeCurveCh] = [[0,0],[96,120],[192,216],[255,255]];
+    drawCurveCanvas(); syncPresetHighlight(); schedulePreview(15);
+  }
+  function drawCurveCanvas() {
+    const cv = document.getElementById('curveCanvas');
+    if (!cv) return;
+    const ctx = cv.getContext('2d'), w = cv.width, h = cv.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath(); ctx.moveTo(w * i / 4, 0); ctx.lineTo(w * i / 4, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, h * i / 4); ctx.lineTo(w, h * i / 4); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(w, 0); ctx.stroke();
+    const pts = curveState[activeCurveCh] || [[0,0],[255,255]];
+    const colMap = { rgb: '#e8e2d5', r: '#e56b6b', g: '#5ec285', b: '#659be8' };
+    ctx.strokeStyle = colMap[activeCurveCh] || '#e8e2d5'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = 0; x <= 255; x += 2) {
+      let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++;
+      const x0 = pts[i][0], y0 = pts[i][1], x1 = pts[i + 1][0], y1 = pts[i + 1][1];
+      const t = Math.max(0, Math.min(1, (x - x0) / Math.max(1, x1 - x0)));
+      const y = y0 + (y1 - y0) * (t * t * (3 - 2 * t));
+      const px = (x / 255) * w, py = h - (y / 255) * h;
+      if (x === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    pts.forEach(p => {
+      ctx.fillStyle = colMap[activeCurveCh] || '#e8e2d5';
+      ctx.beginPath(); ctx.arc((p[0] / 255) * w, h - (p[1] / 255) * h, 4, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+
   function hasAnyRetouch() {
     if (autoExposure || autoWB || monochrome) return true;
+    if (!isLinearCurve(curveState.rgb) || !isLinearCurve(curveState.r) || !isLinearCurve(curveState.g) || !isLinearCurve(curveState.b)) return true;
     return SLIDER_IDS.some(id => +document.getElementById(id).value !== 0);
   }
 
@@ -1438,6 +1590,10 @@
     const p = PRESETS[name];
     enableRetouch = p[0]; autoExposure = p[1]; autoWB = p[2]; monochrome = p[3];
     SLIDER_IDS.forEach((id, i) => { document.getElementById(id).value = p[i + 4]; });
+    if (name === 'raw') {
+      curveState = { rgb: [[0,0],[255,255]], r: [[0,0],[255,255]], g: [[0,0],[255,255]], b: [[0,0],[255,255]] };
+      drawCurveCanvas();
+    }
     syncFlagsUI();
     updateSliderTexts();
     syncPresetHighlight();
@@ -1605,10 +1761,22 @@
     }
     wrap.classList.add('visible');
     frame.classList.remove('no-strip');
+    const pCnt = fileList.filter(f => f.flag === 'pick').length;
+    const rCnt = fileList.filter(f => f.flag === 'reject').length;
+    const sumEl = document.getElementById('cullSummary');
+    if (sumEl) sumEl.textContent = `精选 ${pCnt} · 废片 ${rCnt}`;
     const frag = document.createDocumentFragment();
     fileList.forEach(item => {
+      if (filmFilter === 'pick' && item.flag !== 'pick') return;
+      if (filmFilter === 'keep' && item.flag === 'reject') return;
       const div = document.createElement('div');
-      div.className = 'thumb-item' + (item.i === currentIdx ? ' active' : '') + (item.skipped ? ' skipped' : '') + (item.overridden ? ' overridden' : '');
+      div.className = 'thumb-item'
+        + (item.i === currentIdx ? ' active' : '')
+        + (item.skipped ? ' skipped' : '')
+        + (item.overridden ? ' overridden' : '')
+        + (item.flag === 'pick' ? ' picked' : '')
+        + (item.flag === 'reject' ? ' rejected' : '')
+        + (item.isRef ? ' is-ref' : '');
       div.dataset.idx = item.i; div.title = item.name;
       div.onclick = () => selectPhoto(item.i);
       const img = document.createElement('img');
@@ -1649,11 +1817,21 @@
     currentSkipped = !!st.skipped;
     currentOverridden = !!st.overridden;
     if (st.overrideCount !== undefined) overrideCount = st.overrideCount;
+    if (st.refIndex !== undefined) refIdx = st.refIndex;
+    if (st.exportPickedOnly !== undefined) document.getElementById('chkExportPicked').checked = !!st.exportPickedOnly;
     if (st.customPresets) { customPresets = st.customPresets; renderCustomPresets(); }
     if (st.settings) applySettingsDto(st.settings);
 
     if (st.files) { fileList = st.files; renderFilmstrip(); }
     else syncFilmstripActive();
+
+    const curItem = fileList.find(f => f.i === currentIdx);
+    document.getElementById('btnPick').classList.toggle('active', !!(curItem && curItem.flag === 'pick'));
+    document.getElementById('btnReject').classList.toggle('active', !!(curItem && curItem.flag === 'reject'));
+    const hasRef = refIdx >= 0;
+    document.getElementById('btnSetRef').classList.toggle('active', currentIdx === refIdx && hasRef);
+    document.getElementById('btnSetRef').textContent = (currentIdx === refIdx && hasRef) ? '取消基准' : (hasRef ? '更换基准' : '设基准');
+    document.getElementById('btnAlignAll').style.display = (hasRef && photoCount > 1) ? 'inline-flex' : 'none';
 
     if (st.outputDir !== undefined) document.getElementById('txtOut').value = st.outputDir;
     if (st.wmInfo) document.getElementById('wmInfoText').textContent = st.wmInfo;
@@ -1678,8 +1856,10 @@
 
   function updateSkipVisual() {
     const btn = document.getElementById('btnSkip');
-    btn.classList.toggle('skip-active', currentSkipped);
-    btn.textContent = currentSkipped ? '已跳过 (X)' : '跳过';
+    if (btn) {
+      btn.classList.toggle('skip-active', currentSkipped);
+      btn.textContent = currentSkipped ? '已跳过 (X)' : '跳过';
+    }
     document.getElementById('skippedBanner').style.display = (photoCount > 0 && currentSkipped) ? 'block' : 'none';
     document.getElementById('previewFrame').classList.toggle('skipped-dim', currentSkipped);
   }
@@ -1879,10 +2059,119 @@
     else if (e.key === ' ' && !spaceHeld && photoCount > 0) { e.preventDefault(); spaceHeld = true; updateCompareVisual(); }
     else if ((e.key === 'v' || e.key === 'V') && photoCount > 0) { e.preventDefault(); toggleSplit(); }
     else if ((e.key === 'o' || e.key === 'O') && photoCount > 0) { e.preventDefault(); toggleOverride(); }
-    else if ((e.key === 'x' || e.key === 'X') && photoCount > 0) { e.preventDefault(); toggleSkip(); }
-    else if (e.key === 'Escape') closeHelp();
+    else if ((e.key === 'p' || e.key === 'P') && photoCount > 0) { e.preventDefault(); setPhotoFlag('pick'); }
+    else if ((e.key === 'x' || e.key === 'X') && photoCount > 0) { e.preventDefault(); setPhotoFlag('reject', true); }
+    else if ((e.key === 'u' || e.key === 'U') && photoCount > 0) { e.preventDefault(); setPhotoFlag('none'); }
+    else if ((e.key === 'z' || e.key === 'Z') && photoCount > 0) { e.preventDefault(); toggleLoupe(); }
+    else if (e.key === 'Escape') { if (loupeMode) toggleLoupe(); closeHelp(); }
   });
   window.addEventListener('keyup', e => { if (e.key === ' ' && spaceHeld) { spaceHeld = false; updateCompareVisual(); } });
+
+  async function setPhotoFlag(flag, autoNext) {
+    if (currentIdx < 0) return;
+    const curItem = fileList.find(f => f.i === currentIdx);
+    const nextFlag = (curItem && curItem.flag === flag && !autoNext) ? 'none' : flag;
+    const r = await api('/api/set-flag', { idx: currentIdx, flag: nextFlag });
+    if (r.ok) {
+      if (r.files) { fileList = r.files; renderFilmstrip(); }
+      if (r.status) document.getElementById('statusText').textContent = r.status;
+      document.getElementById('btnPick').classList.toggle('active', nextFlag === 'pick');
+      document.getElementById('btnReject').classList.toggle('active', nextFlag === 'reject');
+      if (autoNext && nextFlag === 'reject' && currentIdx + 1 < photoCount) navPhoto(1);
+    }
+  }
+  function setFilmFilter(mode) {
+    filmFilter = mode;
+    document.querySelectorAll('.ff-btn').forEach(b => b.classList.toggle('active', b.dataset.ff === mode));
+    renderFilmstrip();
+  }
+  async function toggleExportPicked(v) {
+    await api('/api/set-export-picked', { pickedOnly: !!v });
+    showToast(v ? '导出设置：仅导出精选(P)照片' : '导出设置：导出全部非废片照片');
+  }
+  async function toggleReference() {
+    if (currentIdx < 0) return;
+    const isSame = (currentIdx === refIdx);
+    const r = await api('/api/set-reference', { clear: isSame });
+    if (r.ok) {
+      refIdx = r.refIndex;
+      fileList.forEach(f => f.isRef = (f.i === refIdx));
+      renderFilmstrip();
+      const hasRef = refIdx >= 0;
+      document.getElementById('btnSetRef').classList.toggle('active', hasRef && currentIdx === refIdx);
+      document.getElementById('btnSetRef').textContent = (hasRef && currentIdx === refIdx) ? '取消基准' : (hasRef ? '更换基准' : '设基准');
+      document.getElementById('btnAlignAll').style.display = (hasRef && photoCount > 1) ? 'inline-flex' : 'none';
+      if (r.status) document.getElementById('statusText').textContent = r.status;
+      showToast(hasRef ? `已设参考基准：${r.refName}` : '已清除参考基准');
+    }
+  }
+  async function alignAll() {
+    showToast('正在计算光线一致性对齐...');
+    const r = await api('/api/align-all', { mode: 'all' });
+    if (!r.ok) { showToast(r.error || '对齐失败'); return; }
+    if (r.state) applyState(r.state);
+    renderPreview();
+    showToast(`已完成 ${r.aligned} 张照片的曝光与色温一致性对齐`);
+  }
+  function toggleLoupe() {
+    loupeMode = !loupeMode;
+    document.getElementById('btnLoupe').classList.toggle('active', loupeMode);
+    document.getElementById('loupeBox').style.display = loupeMode ? 'block' : 'none';
+    if (loupeMode) showToast('100% 细节放大镜已开启（移动鼠标查看，Z 关闭）');
+  }
+  pFrame.addEventListener('mousemove', e => {
+    if (!loupeMode || currentIdx < 0) return;
+    const box = document.getElementById('loupeBox');
+    const vpRect = vp.getBoundingClientRect();
+    const imgRect = document.getElementById('previewImg').getBoundingClientRect();
+    if (imgRect.width < 10 || imgRect.height < 10) return;
+    const nx = Math.max(0, Math.min(1, (e.clientX - imgRect.left) / imgRect.width));
+    const ny = Math.max(0, Math.min(1, (e.clientY - imgRect.top) / imgRect.height));
+    const bx = Math.max(8, Math.min(vpRect.width - 228, e.clientX - vpRect.left + 16));
+    const by = Math.max(8, Math.min(vpRect.height - 228, e.clientY - vpRect.top - 110));
+    box.style.left = bx + 'px'; box.style.top = by + 'px';
+    clearTimeout(loupeTimer);
+    loupeTimer = setTimeout(() => {
+      document.getElementById('loupeImg').src = `/api/loupe?idx=${currentIdx}&nx=${nx.toFixed(4)}&ny=${ny.toFixed(4)}&token=${encodeURIComponent(API_TOKEN)}&t=${Date.now()}`;
+    }, 150);
+  });
+  (function initCurveEvents() {
+    const cv = document.getElementById('curveCanvas');
+    if (!cv) return;
+    const toPt = e => {
+      const r = cv.getBoundingClientRect();
+      return [Math.max(0, Math.min(255, Math.round(((e.clientX - r.left) / r.width) * 255))),
+              Math.max(0, Math.min(255, Math.round((1 - (e.clientY - r.top) / r.height) * 255)))];
+    };
+    cv.addEventListener('mousedown', e => {
+      const pts = curveState[activeCurveCh];
+      const [px, py] = toPt(e);
+      let hit = -1, best = 18;
+      pts.forEach((p, i) => { const d = Math.hypot(p[0] - px, p[1] - py); if (d < best) { best = d; hit = i; } });
+      if (hit >= 0) { dragCurveIdx = hit; }
+      else { pts.push([px, py]); pts.sort((a, b) => a[0] - b[0]); dragCurveIdx = pts.findIndex(p => p[0] === px && p[1] === py); }
+      drawCurveCanvas(); syncPresetHighlight(); schedulePreview(25);
+    });
+    window.addEventListener('mousemove', e => {
+      if (dragCurveIdx < 0) return;
+      const pts = curveState[activeCurveCh];
+      const [px, py] = toPt(e);
+      const minX = dragCurveIdx === 0 ? 0 : (pts[dragCurveIdx - 1][0] + 2);
+      const maxX = dragCurveIdx === pts.length - 1 ? 255 : (pts[dragCurveIdx + 1][0] - 2);
+      pts[dragCurveIdx] = [dragCurveIdx === 0 ? 0 : (dragCurveIdx === pts.length - 1 ? 255 : Math.max(minX, Math.min(maxX, px))), py];
+      drawCurveCanvas(); syncPresetHighlight(); schedulePreview(25);
+    });
+    window.addEventListener('mouseup', () => { dragCurveIdx = -1; });
+    cv.addEventListener('dblclick', e => {
+      const pts = curveState[activeCurveCh];
+      if (pts.length <= 2) return;
+      const [px, py] = toPt(e);
+      let hit = -1, best = 18;
+      for (let i = 1; i < pts.length - 1; i++) { const d = Math.hypot(pts[i][0] - px, pts[i][1] - py); if (d < best) { best = d; hit = i; } }
+      if (hit > 0) { pts.splice(hit, 1); drawCurveCanvas(); syncPresetHighlight(); schedulePreview(15); }
+    });
+    drawCurveCanvas();
+  })();
 
   ['dragenter', 'dragover'].forEach(ev => vp.addEventListener(ev, e => { e.preventDefault(); vp.classList.add('drag-over'); }));
   ['dragleave', 'drop'].forEach(ev => vp.addEventListener(ev, e => { e.preventDefault(); vp.classList.remove('drag-over'); }));

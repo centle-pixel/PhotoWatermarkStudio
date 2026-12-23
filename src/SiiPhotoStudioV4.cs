@@ -23,8 +23,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("萨里国际学院媒体部批量修图与自适应水印工具")]
 [assembly: AssemblyCompany("SII Media · Surrey International Institute, DUFE")]
 [assembly: AssemblyProduct("萨传修图水印助手")]
-[assembly: AssemblyVersion("4.6.0.0")]
-[assembly: AssemblyFileVersion("4.6.0.0")]
+[assembly: AssemblyVersion("4.7.0.0")]
+[assembly: AssemblyFileVersion("4.7.0.0")]
 
 namespace SiiPhotoStudio
 {
@@ -46,6 +46,13 @@ namespace SiiPhotoStudio
         public double Shadows = 0.10;
         public double Contrast = 0.14;
         public double Blacks = 0.0;
+        public double Hdr = 0.0;
+
+        // Tone Curves (semicolon-separated x,y pairs in 0..255)
+        public string CurveRgb = "0,0;255,255";
+        public string CurveR = "0,0;255,255";
+        public string CurveG = "0,0;255,255";
+        public string CurveB = "0,0;255,255";
 
         // Color
         public double Warmth = 0.0;
@@ -80,10 +87,11 @@ namespace SiiPhotoStudio
         public string RetouchKey()
         {
             if (!EnableRetouch) return "OFF";
-            return string.Format("{0}|{1}|{2}|{3:F2}|{4:F2}|{5:F2}|{6:F2}|{7:F2}|{8:F2}|{9:F2}|{10:F2}|{11:F2}|{12:F2}|{13:F2}|{14:F2}|{15:F2}",
+            return string.Format("{0}|{1}|{2}|{3:F2}|{4:F2}|{5:F2}|{6:F2}|{7:F2}|{8:F2}|{9:F2}|{10:F2}|{11:F2}|{12:F2}|{13:F2}|{14:F2}|{15:F2}|{16:F2}|{17}|{18}|{19}|{20}",
                 AutoExposure ? 1 : 0, AutoWB ? 1 : 0, Monochrome ? 1 : 0,
                 ExposureEV, Highlights, Shadows, Contrast, Blacks,
-                Warmth, Tint, Vibrance, Clarity, Sharpen, Fade, Vignette, Grain);
+                Warmth, Tint, Vibrance, Clarity, Sharpen, Fade, Vignette, Grain, Hdr,
+                CurveRgb ?? "", CurveR ?? "", CurveG ?? "", CurveB ?? "");
         }
 
         public ProcessSettings Clone() { return (ProcessSettings)MemberwiseClone(); }
@@ -101,6 +109,11 @@ namespace SiiPhotoStudio
                 shadows = (int)Math.Round(Shadows * 100),
                 contrast = (int)Math.Round(Contrast * 100),
                 blacks = (int)Math.Round(Blacks * 100),
+                hdr = (int)Math.Round(Hdr * 100),
+                curveRgb = CurveRgb ?? "0,0;255,255",
+                curveR = CurveR ?? "0,0;255,255",
+                curveG = CurveG ?? "0,0;255,255",
+                curveB = CurveB ?? "0,0;255,255",
                 warmth = (int)Math.Round(Warmth * 100),
                 tint = (int)Math.Round(Tint * 100),
                 vibrance = (int)Math.Round(Vibrance * 100),
@@ -132,6 +145,8 @@ namespace SiiPhotoStudio
         public byte[] BlurA;
         public byte[] BlurB;
 
+        public float[] HdrGrid, HdrTmp, HdrMean, HdrMean2, HdrA, HdrB;
+
         public void EnsurePass2(int workBytes, int pixels)
         {
             if (Work == null || Work.Length < workBytes) Work = new byte[workBytes];
@@ -143,6 +158,16 @@ namespace SiiPhotoStudio
             if (BlurTmp == null || BlurTmp.Length < pixels) BlurTmp = new byte[pixels];
             if (BlurA == null || BlurA.Length < pixels) BlurA = new byte[pixels];
             if (BlurB == null || BlurB.Length < pixels) BlurB = new byte[pixels];
+        }
+
+        public void EnsureHdr(int gridPixels)
+        {
+            if (HdrGrid == null || HdrGrid.Length < gridPixels) HdrGrid = new float[gridPixels];
+            if (HdrTmp == null || HdrTmp.Length < gridPixels) HdrTmp = new float[gridPixels];
+            if (HdrMean == null || HdrMean.Length < gridPixels) HdrMean = new float[gridPixels];
+            if (HdrMean2 == null || HdrMean2.Length < gridPixels) HdrMean2 = new float[gridPixels];
+            if (HdrA == null || HdrA.Length < gridPixels) HdrA = new float[gridPixels];
+            if (HdrB == null || HdrB.Length < gridPixels) HdrB = new float[gridPixels];
         }
     }
 
@@ -790,6 +815,78 @@ namespace SiiPhotoStudio
             bGain *= (1.0 - cfg.Warmth * 0.20) * (1.0 + cfg.Tint * 0.09);
         }
 
+        public static float[] BuildCurveLut256(string spec)
+        {
+            if (string.IsNullOrEmpty(spec) || spec == "0,0;255,255") return null;
+            List<double> xs = new List<double>(), ys = new List<double>();
+            foreach (string tok in spec.Split(';'))
+            {
+                string[] xy = tok.Split(',');
+                if (xy.Length != 2) continue;
+                double x, y;
+                if (double.TryParse(xy[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x) &&
+                    double.TryParse(xy[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out y))
+                {
+                    xs.Add(Math.Max(0.0, Math.Min(255.0, x)));
+                    ys.Add(Math.Max(0.0, Math.Min(255.0, y)));
+                }
+            }
+            if (xs.Count < 2) return null;
+            int[] ord = new int[xs.Count];
+            for (int i = 0; i < ord.Length; i++) ord[i] = i;
+            Array.Sort(ord, (a, b) => xs[a].CompareTo(xs[b]));
+            List<double> sx = new List<double>(), sy = new List<double>();
+            for (int i = 0; i < ord.Length; i++)
+            {
+                double x = xs[ord[i]], y = ys[ord[i]];
+                if (sx.Count > 0 && Math.Abs(x - sx[sx.Count - 1]) < 0.5) sy[sy.Count - 1] = y;
+                else { sx.Add(x); sy.Add(y); }
+            }
+            if (sx.Count < 2) return null;
+            int n = sx.Count;
+            double[] d = new double[n - 1], m = new double[n];
+            for (int i = 0; i < n - 1; i++) d[i] = (sy[i + 1] - sy[i]) / Math.Max(1e-6, sx[i + 1] - sx[i]);
+            m[0] = d[0]; m[n - 1] = d[n - 2];
+            for (int i = 1; i < n - 1; i++)
+            {
+                if (d[i - 1] * d[i] <= 0.0) m[i] = 0.0;
+                else m[i] = 2.0 / (1.0 / d[i - 1] + 1.0 / d[i]);
+            }
+            for (int i = 0; i < n - 1; i++)
+            {
+                if (Math.Abs(d[i]) < 1e-6) { m[i] = 0.0; m[i + 1] = 0.0; }
+                else
+                {
+                    double a = m[i] / d[i], b = m[i + 1] / d[i];
+                    double h2 = a * a + b * b;
+                    if (h2 > 9.0) { double t = 3.0 / Math.Sqrt(h2); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+                }
+            }
+            float[] lut = new float[256];
+            int seg = 0;
+            for (int i = 0; i < 256; i++)
+            {
+                if (i <= sx[0]) { lut[i] = (float)(sy[0] / 255.0); continue; }
+                if (i >= sx[n - 1]) { lut[i] = (float)(sy[n - 1] / 255.0); continue; }
+                while (seg < n - 2 && i > sx[seg + 1]) seg++;
+                double h = Math.Max(1e-6, sx[seg + 1] - sx[seg]);
+                double t = (i - sx[seg]) / h, t2 = t * t, t3 = t2 * t;
+                double h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+                double yv = h00 * sy[seg] + h10 * h * m[seg] + h01 * sy[seg + 1] + h11 * h * m[seg + 1];
+                lut[i] = (float)Math.Max(0.0, Math.Min(1.0, yv / 255.0));
+            }
+            return lut;
+        }
+
+        private static float SampleLut256(float[] lut, double norm01)
+        {
+            if (lut == null) return (float)norm01;
+            double f = Math.Max(0.0, Math.Min(255.0, norm01 * 255.0));
+            int i0 = (int)f;
+            int i1 = i0 < 255 ? i0 + 1 : 255;
+            return lut[i0] + (lut[i1] - lut[i0]) * (float)(f - i0);
+        }
+
         private static void BuildToneLut(ProcessSettings cfg, int p2, int p50, int p98, double rGain, double gGain, double bGain,
             float[] lutR, float[] lutG, float[] lutB)
         {
@@ -805,6 +902,10 @@ namespace SiiPhotoStudio
                 blackLift = Math.Min(6.0, p2 * 0.30);
                 whiteScale = (p98 > 220 && p98 < 250) ? Math.Min(1.05, 255.0 / (p98 + 4.0)) : 1.0;
             }
+            float[] cRgb = BuildCurveLut256(cfg.CurveRgb);
+            float[] cR = BuildCurveLut256(cfg.CurveR);
+            float[] cG = BuildCurveLut256(cfg.CurveG);
+            float[] cB = BuildCurveLut256(cfg.CurveB);
             double evGain = Math.Pow(2.0, cfg.ExposureEV * 0.72);
 
             for (int i = 0; i < 256; i++)
@@ -841,11 +942,104 @@ namespace SiiPhotoStudio
                     v = fd + v * (1.0 - fd * 0.82);
                 }
 
-                double scaled = Math.Max(0.0, Math.Min(1.0, v)) * 255.0;
-                lutR[i] = (float)(scaled * rGain);
-                lutG[i] = (float)(scaled * gGain);
-                lutB[i] = (float)(scaled * bGain);
+                if (cRgb != null) v = SampleLut256(cRgb, v);
+                double vN = Math.Max(0.0, Math.Min(1.0, v));
+                double rN = Math.Max(0.0, Math.Min(1.5, vN * rGain));
+                double gN = Math.Max(0.0, Math.Min(1.5, vN * gGain));
+                double bN = Math.Max(0.0, Math.Min(1.5, vN * bGain));
+                if (cR != null) rN = SampleLut256(cR, rN);
+                if (cG != null) gN = SampleLut256(cG, gN);
+                if (cB != null) bN = SampleLut256(cB, bN);
+                lutR[i] = (float)(rN * 255.0);
+                lutG[i] = (float)(gN * 255.0);
+                lutB[i] = (float)(bN * 255.0);
             }
+        }
+
+        private static void SeparableBoxMeanFloat(float[] src, float[] dst, float[] tmp, int w, int h, int radius)
+        {
+            int win = radius * 2 + 1;
+            float inv = 1.0f / win;
+            for (int y = 0; y < h; y++)
+            {
+                int row = y * w;
+                float sum = 0f;
+                for (int k = -radius; k <= radius; k++)
+                {
+                    int xk = k < 0 ? 0 : (k >= w ? w - 1 : k);
+                    sum += src[row + xk];
+                }
+                for (int x = 0; x < w; x++)
+                {
+                    tmp[row + x] = sum * inv;
+                    int xOut = x - radius; if (xOut < 0) xOut = 0;
+                    int xIn = x + radius + 1; if (xIn >= w) xIn = w - 1;
+                    sum += src[row + xIn] - src[row + xOut];
+                }
+            }
+            for (int x = 0; x < w; x++)
+            {
+                float sum = 0f;
+                for (int k = -radius; k <= radius; k++)
+                {
+                    int yk = k < 0 ? 0 : (k >= h ? h - 1 : k);
+                    sum += tmp[yk * w + x];
+                }
+                for (int y = 0; y < h; y++)
+                {
+                    dst[y * w + x] = sum * inv;
+                    int yOut = y - radius; if (yOut < 0) yOut = 0;
+                    int yIn = y + radius + 1; if (yIn >= h) yIn = h - 1;
+                    sum += tmp[yIn * w + x] - tmp[yOut * w + x];
+                }
+            }
+        }
+
+        private static unsafe float[] BuildHdrBaseGrid(byte* srcPtr, int w, int h, int srcStride, float[] lutR, float[] lutG, float[] lutB,
+            RetouchScratchBuffers scratch, out int gw, out int gh)
+        {
+            gw = Math.Max(16, Math.Min(640, (w + 7) / 8));
+            gh = Math.Max(16, Math.Min(640, (h + 7) / 8));
+            int n = gw * gh;
+            scratch.EnsureHdr(n);
+            float[] grid = scratch.HdrGrid, tmp = scratch.HdrTmp, mean = scratch.HdrMean, mean2 = scratch.HdrMean2, a = scratch.HdrA, b = scratch.HdrB;
+            for (int gy = 0; gy < gh; gy++)
+            {
+                int sy = (gy * h) / gh;
+                byte* sRow = srcPtr + sy * srcStride;
+                int gRow = gy * gw;
+                for (int gx = 0; gx < gw; gx++)
+                {
+                    int sx = (gx * w) / gw;
+                    byte* sp = sRow + sx * 3;
+                    float rv = lutR[sp[2]], gv = lutG[sp[1]], bv = lutB[sp[0]];
+                    float lum = (0.299f * rv + 0.587f * gv + 0.114f * bv) * (1.0f / 255.0f);
+                    if (lum < 0f) lum = 0f; else if (lum > 1f) lum = 1f;
+                    grid[gRow + gx] = lum;
+                    mean2[gRow + gx] = lum * lum;
+                }
+            }
+            int rad = Math.Max(3, Math.Min(20, Math.Min(gw, gh) / 14));
+            const float eps = 0.015f;
+            SeparableBoxMeanFloat(grid, mean, tmp, gw, gh, rad);
+            SeparableBoxMeanFloat(mean2, mean2, tmp, gw, gh, rad);
+            for (int i = 0; i < n; i++)
+            {
+                float var = mean2[i] - mean[i] * mean[i];
+                if (var < 0f) var = 0f;
+                float av = var / (var + eps);
+                a[i] = av;
+                b[i] = (1.0f - av) * mean[i];
+            }
+            SeparableBoxMeanFloat(a, a, tmp, gw, gh, rad);
+            SeparableBoxMeanFloat(b, b, tmp, gw, gh, rad);
+            for (int i = 0; i < n; i++)
+            {
+                float baseL = a[i] * grid[i] + b[i];
+                if (baseL < 0.01f) baseL = 0.01f; else if (baseL > 1.0f) baseL = 1.0f;
+                grid[i] = baseL;
+            }
+            return grid;
         }
 
         private static unsafe void ApplyRetouchUnsafe(byte* srcPtr, byte* dstPtr, int w, int h, int srcStride, int dstStride, ProcessSettings cfg, bool allowParallel, RetouchScratchBuffers scratch)
@@ -872,6 +1066,8 @@ namespace SiiPhotoStudio
             bool doGrain = grainAmt > 0.2f;
             bool doClarity = Math.Abs(cfg.Clarity) > 0.005;
             bool doSharpen = cfg.Sharpen > 0.005;
+            bool doHdr = cfg.Hdr > 0.005;
+            float hdrAmt = (float)Math.Max(0.0, Math.Min(1.0, cfg.Hdr));
             bool needPass2 = doClarity || doSharpen;
             bool useParallel = allowParallel && ((long)w * h >= 200000);
 
@@ -880,19 +1076,57 @@ namespace SiiPhotoStudio
             byte[] work = scratch.Work;
             byte[] lumMap = scratch.LumMap;
 
-            Action<int> pass1Row = y =>
-            {
-                float dy = y - cy, dy2 = dy * dy * invRy2;
-                byte* sRow = srcPtr + y * srcStride;
-                int ditherY = y & 3;
-                uint yHash = (uint)y * 668265263u;
-                byte* dRow = needPass2 ? null : (dstPtr + y * dstStride);
-                int wRow = y * dstStride, lRow = y * w;
+            int hdrW = 0, hdrH = 0;
+            float[] hdrGrid = doHdr ? BuildHdrBaseGrid(srcPtr, w, h, srcStride, lutR, lutG, lutB, scratch, out hdrW, out hdrH) : null;
+            float hdrScaleX = hdrW > 1 ? (float)(hdrW - 1) / Math.Max(1, w - 1) : 0f;
+            float hdrScaleY = hdrH > 1 ? (float)(hdrH - 1) / Math.Max(1, h - 1) : 0f;
+            float hdrPow = 1.0f - 0.38f * hdrAmt;
 
-                for (int x = 0; x < w; x++)
+            fixed (float* hdrPtr = hdrGrid)
+            {
+                float* hdrBase = hdrPtr;
+                Action<int> pass1Row = y =>
                 {
-                    byte* sp = sRow + x * 3;
-                    float b = lutB[sp[0]], g = lutG[sp[1]], r = lutR[sp[2]];
+                    float dy = y - cy, dy2 = dy * dy * invRy2;
+                    byte* sRow = srcPtr + y * srcStride;
+                    int ditherY = y & 3;
+                    uint yHash = (uint)y * 668265263u;
+                    byte* dRow = needPass2 ? null : (dstPtr + y * dstStride);
+                    int wRow = y * dstStride, lRow = y * w;
+                    int gy0 = 0, gy1 = 0; float fy = 0f;
+                    if (doHdr)
+                    {
+                        float gyf = y * hdrScaleY;
+                        gy0 = (int)gyf; if (gy0 >= hdrH - 1) gy0 = hdrH - 2;
+                        gy1 = gy0 + 1; fy = gyf - gy0;
+                    }
+
+                    for (int x = 0; x < w; x++)
+                    {
+                        byte* sp = sRow + x * 3;
+                        float b = lutB[sp[0]], g = lutG[sp[1]], r = lutR[sp[2]];
+
+                        if (doHdr)
+                        {
+                            float gxf = x * hdrScaleX;
+                            int gx0 = (int)gxf; if (gx0 >= hdrW - 1) gx0 = hdrW - 2;
+                            float fx = gxf - gx0;
+                            float* r0p = hdrBase + gy0 * hdrW + gx0;
+                            float* r1p = hdrBase + gy1 * hdrW + gx0;
+                            float h0 = r0p[0] + (r0p[1] - r0p[0]) * fx;
+                            float h1 = r1p[0] + (r1p[1] - r1p[0]) * fx;
+                            float baseL = h0 + (h1 - h0) * fy;
+                            float curL = (0.299f * r + 0.587f * g + 0.114f * b) * (1.0f / 255.0f);
+                            if (curL > 0.015f)
+                            {
+                                float comp = (float)Math.Pow(baseL, hdrPow);
+                                if (baseL > 0.62f) comp -= (baseL - 0.62f) * 0.25f * hdrAmt;
+                                float targetL = comp + (curL - baseL) * (1.0f + 0.42f * hdrAmt);
+                                float gain = targetL / curL;
+                                if (gain < 0.55f) gain = 0.55f; else if (gain > 2.15f) gain = 2.15f;
+                                r *= gain; g *= gain; b *= gain;
+                            }
+                        }
 
                     if (doMono)
                     {
@@ -948,8 +1182,9 @@ namespace SiiPhotoStudio
                 }
             };
 
-            if (useParallel) Parallel.For(0, h, pass1Row);
-            else for (int y = 0; y < h; y++) pass1Row(y);
+                if (useParallel) Parallel.For(0, h, pass1Row);
+                else for (int y = 0; y < h; y++) pass1Row(y);
+            }
 
             if (!needPass2) return;
 
@@ -1512,6 +1747,11 @@ namespace SiiPhotoStudio
 
         private List<string> photoFiles = new List<string>();
         private HashSet<string> skippedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private HashSet<string> pickedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private HashSet<string> rejectedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool exportPickedOnly;
+        private string refPhotoPath = "";
+        private double refLumMean = 0.5, refRG = 1.0, refBG = 1.0;
         private Dictionary<string, ProcessSettings> photoOverrides = new Dictionary<string, ProcessSettings>(StringComparer.OrdinalIgnoreCase);
         private List<Dictionary<string, object>> customPresets = new List<Dictionary<string, object>>();
 
@@ -1849,6 +2089,40 @@ namespace SiiPhotoStudio
                 lastPing = DateTime.UtcNow;
                 clientConnected = true;
 
+                if (path == "/api/loupe")
+                {
+                    int idx = -1; int.TryParse(ctx.Request.QueryString["idx"], out idx);
+                    double nx = 0.5, ny = 0.5;
+                    double.TryParse(ctx.Request.QueryString["nx"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nx);
+                    double.TryParse(ctx.Request.QueryString["ny"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out ny);
+                    nx = Math.Max(0.0, Math.Min(1.0, nx));
+                    ny = Math.Max(0.0, Math.Min(1.0, ny));
+                    string filePath = null; ProcessSettings cfg;
+                    lock (stateLock)
+                    {
+                        if (idx >= 0 && idx < photoFiles.Count) filePath = photoFiles[idx];
+                        cfg = GetEffectiveSettings().Clone();
+                    }
+                    if (filePath == null) { ctx.Response.StatusCode = 404; ctx.Response.Close(); return; }
+                    List<PropertyItem> _; bool __;
+                    using (Bitmap full = PhotoEngine.LoadUprightBitmap(filePath, 0, false, ExifPolicy.StripAll, out _, out __))
+                    {
+                        int cw = Math.Min(360, full.Width), ch = Math.Min(360, full.Height);
+                        int cx = Math.Max(0, Math.Min(full.Width - cw, (int)Math.Round(nx * full.Width) - cw / 2));
+                        int cy = Math.Max(0, Math.Min(full.Height - ch, (int)Math.Round(ny * full.Height) - ch / 2));
+                        using (Bitmap crop = full.Clone(new Rectangle(cx, cy, cw, ch), PixelFormat.Format24bppRgb))
+                        using (Bitmap finalCrop = cfg.EnableRetouch ? PhotoEngine.RetouchOnly(crop, cfg, false) : PhotoEngine.Clone24bpp(crop))
+                        {
+                            byte[] jpg = PhotoEngine.ToJpegBytes(finalCrop, 92);
+                            ctx.Response.ContentType = "image/jpeg";
+                            ctx.Response.ContentLength64 = jpg.Length;
+                            ctx.Response.OutputStream.Write(jpg, 0, jpg.Length);
+                            ctx.Response.Close();
+                        }
+                    }
+                    return;
+                }
+
                 if (path == "/api/thumb")
                 {
                     int idx = -1; int.TryParse(ctx.Request.QueryString["idx"], out idx);
@@ -2066,23 +2340,90 @@ namespace SiiPhotoStudio
             {
                 lock (stateLock)
                 {
-                    ProcessSettings eff = GetEffectiveSettings();
+                    return BuildStatePayload(true);
+                }
+            }
+
+            if (path == "/api/set-flag")
+            {
+                int idx = GetInt(req, "idx", -1);
+                string flag = GetStr(req, "flag", "none");
+                lock (stateLock)
+                {
+                    if (idx < 0 || idx >= photoFiles.Count) idx = currentIndex;
+                    if (idx < 0 || idx >= photoFiles.Count) return new { ok = false };
+                    string p = photoFiles[idx];
+                    pickedFiles.Remove(p);
+                    rejectedFiles.Remove(p);
+                    if (flag == "pick") pickedFiles.Add(p);
+                    else if (flag == "reject") rejectedFiles.Add(p);
                     return new
                     {
                         ok = true,
-                        count = photoFiles.Count,
-                        index = currentIndex,
-                        fileName = currentIndex >= 0 && currentIndex < photoFiles.Count ? Path.GetFileName(photoFiles[currentIndex]) : "",
-                        skipped = currentIndex >= 0 && currentIndex < photoFiles.Count && skippedFiles.Contains(photoFiles[currentIndex]),
-                        overridden = IsCurrentOverridden(),
-                        overrideCount = photoOverrides.Count,
                         files = BuildFileListSummary(),
-                        customPresets = customPresets,
-                        outputDir = outputDir,
-                        wmInfo = GetWmInfoText(eff.WmStyle),
-                        status = GetStatusText(),
-                        settings = eff.ToDto()
+                        pickedCount = pickedFiles.Count,
+                        rejectedCount = rejectedFiles.Count,
+                        status = GetStatusText()
                     };
+                }
+            }
+
+            if (path == "/api/set-export-picked")
+            {
+                lock (stateLock) { exportPickedOnly = GetBool(req, "pickedOnly", false); }
+                return new { ok = true, exportPickedOnly = exportPickedOnly };
+            }
+
+            if (path == "/api/set-reference")
+            {
+                bool clear = GetBool(req, "clear", false);
+                lock (stateLock)
+                {
+                    if (clear || currentIndex < 0 || currentIndex >= photoFiles.Count)
+                    {
+                        refPhotoPath = "";
+                        return new { ok = true, refIndex = -1, refName = "", status = GetStatusText() };
+                    }
+                    refPhotoPath = photoFiles[currentIndex];
+                    AnalyzeThumbLightStats(refPhotoPath, out refLumMean, out refRG, out refBG);
+                    return new
+                    {
+                        ok = true,
+                        refIndex = currentIndex,
+                        refName = Path.GetFileName(refPhotoPath),
+                        status = GetStatusText()
+                    };
+                }
+            }
+
+            if (path == "/api/align-all")
+            {
+                string mode = GetStr(req, "mode", "all");
+                lock (stateLock)
+                {
+                    if (string.IsNullOrEmpty(refPhotoPath) || !File.Exists(refPhotoPath))
+                        return new { ok = false, error = "请先选定一张参考基准图" };
+                    int aligned = 0;
+                    foreach (string p in photoFiles)
+                    {
+                        if (string.Equals(p, refPhotoPath, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (rejectedFiles.Contains(p)) continue;
+                        if (mode == "unmodified" && photoOverrides.ContainsKey(p)) continue;
+                        double lum, rG, bG;
+                        AnalyzeThumbLightStats(p, out lum, out rG, out bG);
+                        double dEv = Math.Log(Math.Max(0.05, refLumMean) / Math.Max(0.05, lum)) / Math.Log(2.0);
+                        dEv = Math.Max(-1.20, Math.Min(1.20, dEv));
+                        double dWarmth = Math.Max(-0.35, Math.Min(0.35, (refRG - rG) * 0.45 - (refBG - bG) * 0.45));
+                        double dTint = Math.Max(-0.25, Math.Min(0.25, ((refRG + refBG) * 0.5 - (rG + bG) * 0.5) * 0.35));
+                        ProcessSettings ov = photoOverrides.ContainsKey(p) ? photoOverrides[p].Clone() : globalSettings.Clone();
+                        ov.ExposureEV = Math.Max(-2.0, Math.Min(2.0, globalSettings.ExposureEV + dEv));
+                        ov.Warmth = Math.Max(-0.6, Math.Min(0.6, globalSettings.Warmth + dWarmth));
+                        ov.Tint = Math.Max(-0.5, Math.Min(0.5, globalSettings.Tint + dTint));
+                        photoOverrides[p] = ov;
+                        aligned++;
+                    }
+                    object payload = BuildStatePayload(true);
+                    return new { ok = true, aligned = aligned, state = payload };
                 }
             }
 
@@ -2304,8 +2645,14 @@ namespace SiiPhotoStudio
                         return new { ok = false, error = "输出目录不能与输入目录相同，以免覆盖原图" };
 
                     List<string> toExport = new List<string>();
-                    foreach (string f in photoFiles) if (!skippedFiles.Contains(f)) toExport.Add(f);
-                    if (toExport.Count == 0) return new { ok = false, error = "没有可导出的照片（请先导入或取消跳过）" };
+                    foreach (string f in photoFiles)
+                    {
+                        if (skippedFiles.Contains(f)) continue;
+                        if (rejectedFiles.Contains(f)) continue;
+                        if (exportPickedOnly && !pickedFiles.Contains(f)) continue;
+                        toExport.Add(f);
+                    }
+                    if (toExport.Count == 0) return new { ok = false, error = "没有可导出的照片（请检查跳过/废片/仅导出精选设置）" };
 
                     Directory.CreateDirectory(outD);
                     ProcessSettings globalSnap = globalSettings.Clone();
@@ -2478,13 +2825,64 @@ namespace SiiPhotoStudio
             catch { }
         }
 
+        private void AnalyzeThumbLightStats(string filePath, out double lumMean, out double rG, out double bG)
+        {
+            lumMean = 0.5; rG = 1.0; bG = 1.0;
+            try
+            {
+                byte[] jpg = thumbCache.ContainsKey(filePath) ? thumbCache[filePath] : null;
+                if (jpg == null)
+                {
+                    List<PropertyItem> _; bool __;
+                    using (Bitmap tb = PhotoEngine.LoadUprightBitmap(filePath, 180, false, ExifPolicy.StripAll, out _, out __))
+                    {
+                        jpg = PhotoEngine.ToJpegBytes(tb, 80);
+                        if (thumbCache.Count < 400) thumbCache[filePath] = jpg;
+                    }
+                }
+                using (MemoryStream ms = new MemoryStream(jpg))
+                using (Bitmap bmp = new Bitmap(ms))
+                {
+                    double lSum = 0, rSum = 0, gSum = 0, bSum = 0; int cnt = 0;
+                    int sx = Math.Max(1, bmp.Width / 40), sy = Math.Max(1, bmp.Height / 40);
+                    for (int y = 0; y < bmp.Height; y += sy)
+                    {
+                        for (int x = 0; x < bmp.Width; x += sx)
+                        {
+                            Color c = bmp.GetPixel(x, y);
+                            lSum += (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+                            rSum += c.R; gSum += c.G; bSum += c.B;
+                            cnt++;
+                        }
+                    }
+                    if (cnt > 0)
+                    {
+                        lumMean = Math.Max(0.05, Math.Min(0.95, lSum / cnt));
+                        double gAvg = Math.Max(8.0, gSum / cnt);
+                        rG = (rSum / cnt) / gAvg;
+                        bG = (bSum / cnt) / gAvg;
+                    }
+                }
+            }
+            catch { }
+        }
+
         private List<object> BuildFileListSummary()
         {
             List<object> list = new List<object>(photoFiles.Count);
             for (int i = 0; i < photoFiles.Count; i++)
             {
                 string p = photoFiles[i];
-                list.Add(new { i = i, name = Path.GetFileName(p), skipped = skippedFiles.Contains(p), overridden = photoOverrides.ContainsKey(p) });
+                string flag = pickedFiles.Contains(p) ? "pick" : (rejectedFiles.Contains(p) ? "reject" : "none");
+                list.Add(new
+                {
+                    i = i,
+                    name = Path.GetFileName(p),
+                    skipped = skippedFiles.Contains(p),
+                    overridden = photoOverrides.ContainsKey(p),
+                    flag = flag,
+                    isRef = !string.IsNullOrEmpty(refPhotoPath) && string.Equals(refPhotoPath, p, StringComparison.OrdinalIgnoreCase)
+                });
             }
             return list;
         }
@@ -2492,6 +2890,7 @@ namespace SiiPhotoStudio
         private object BuildStatePayload(bool includeFiles)
         {
             ProcessSettings eff = GetEffectiveSettings();
+            int refIdx = string.IsNullOrEmpty(refPhotoPath) ? -1 : photoFiles.FindIndex(p => string.Equals(p, refPhotoPath, StringComparison.OrdinalIgnoreCase));
             return new
             {
                 ok = true,
@@ -2501,6 +2900,12 @@ namespace SiiPhotoStudio
                 skipped = currentIndex >= 0 && currentIndex < photoFiles.Count && skippedFiles.Contains(photoFiles[currentIndex]),
                 overridden = IsCurrentOverridden(),
                 overrideCount = photoOverrides.Count,
+                pickedCount = pickedFiles.Count,
+                rejectedCount = rejectedFiles.Count,
+                exportPickedOnly = exportPickedOnly,
+                refIndex = refIdx,
+                refName = refIdx >= 0 ? Path.GetFileName(photoFiles[refIdx]) : "",
+                customPresets = customPresets,
                 settings = eff.ToDto(),
                 files = includeFiles ? BuildFileListSummary() : null,
                 outputDir = outputDir,
@@ -2521,6 +2926,9 @@ namespace SiiPhotoStudio
                 list.Sort(StringComparer.OrdinalIgnoreCase);
                 photoFiles = list;
                 skippedFiles.Clear();
+                pickedFiles.Clear();
+                rejectedFiles.Clear();
+                refPhotoPath = "";
                 photoOverrides.Clear();
                 ResetCaches();
                 currentIndex = photoFiles.Count > 0 ? 0 : -1;
@@ -2541,6 +2949,9 @@ namespace SiiPhotoStudio
             if (!outputManuallyEdited || string.IsNullOrEmpty(outputDir)) outputDir = Path.Combine(inputDir, "成片");
             photoFiles = files;
             skippedFiles.Clear();
+            pickedFiles.Clear();
+            rejectedFiles.Clear();
+            refPhotoPath = "";
             photoOverrides.Clear();
             ResetCaches();
             currentIndex = photoFiles.Count > 0 ? 0 : -1;
@@ -2568,11 +2979,20 @@ namespace SiiPhotoStudio
         private string GetStatusText()
         {
             if (photoFiles.Count == 0) return "READY · 导入照片文件夹或拖入图片即可开始";
-            int active = photoFiles.Count - skippedFiles.Count;
-            string ovPart = photoOverrides.Count > 0 ? string.Format(" · 单张微调 {0} 张", photoOverrides.Count) : "";
-            return skippedFiles.Count > 0
-                ? string.Format("共 {0} 帧 · 将导出 {1} 张 · 已跳过 {2} 张{3}", photoFiles.Count, active, skippedFiles.Count, ovPart)
-                : string.Format("已载入 {0} 帧{1} · 滚轮缩放 · ←/→切图 · 空格原图 · V分屏", photoFiles.Count, ovPart);
+            int active = 0;
+            foreach (string f in photoFiles)
+            {
+                if (skippedFiles.Contains(f) || rejectedFiles.Contains(f)) continue;
+                if (exportPickedOnly && !pickedFiles.Contains(f)) continue;
+                active++;
+            }
+            string ovPart = photoOverrides.Count > 0 ? string.Format(" · 微调 {0}", photoOverrides.Count) : "";
+            string cullPart = (pickedFiles.Count > 0 || rejectedFiles.Count > 0)
+                ? string.Format(" · 精选 {0} · 废片 {1}", pickedFiles.Count, rejectedFiles.Count) : "";
+            string refPart = !string.IsNullOrEmpty(refPhotoPath) ? " · 已设基准" : "";
+            return (skippedFiles.Count > 0 || rejectedFiles.Count > 0 || exportPickedOnly)
+                ? string.Format("共 {0} 帧 · 将导出 {1} 张{2}{3}{4}", photoFiles.Count, active, cullPart, ovPart, refPart)
+                : string.Format("已载入 {0} 帧{1}{2}{3} · P精选 · X废片 · 空格放大镜", photoFiles.Count, cullPart, ovPart, refPart);
         }
 
         private static void ParseSettingsInto(ProcessSettings target, Dictionary<string, object> req)
@@ -2586,6 +3006,11 @@ namespace SiiPhotoStudio
             target.Shadows = GetInt(req, "shadows", 10) / 100.0;
             target.Contrast = GetInt(req, "contrast", 14) / 100.0;
             target.Blacks = GetInt(req, "blacks", 0) / 100.0;
+            target.Hdr = Math.Max(0.0, Math.Min(1.0, GetInt(req, "hdr", 0) / 100.0));
+            target.CurveRgb = GetStr(req, "curveRgb", target.CurveRgb ?? "0,0;255,255");
+            target.CurveR = GetStr(req, "curveR", target.CurveR ?? "0,0;255,255");
+            target.CurveG = GetStr(req, "curveG", target.CurveG ?? "0,0;255,255");
+            target.CurveB = GetStr(req, "curveB", target.CurveB ?? "0,0;255,255");
             target.Warmth = GetInt(req, "warmth", 0) / 100.0;
             target.Tint = GetInt(req, "tint", 0) / 100.0;
             target.Vibrance = GetInt(req, "vibrance", 12) / 100.0;
@@ -2653,6 +3078,11 @@ namespace SiiPhotoStudio
                     else if (k == "Shadows" && int.TryParse(v, out iv)) globalSettings.Shadows = iv / 100.0;
                     else if (k == "Contrast" && int.TryParse(v, out iv)) globalSettings.Contrast = iv / 100.0;
                     else if (k == "Blacks" && int.TryParse(v, out iv)) globalSettings.Blacks = iv / 100.0;
+                    else if (k == "Hdr" && int.TryParse(v, out iv)) globalSettings.Hdr = Math.Max(0.0, Math.Min(1.0, iv / 100.0));
+                    else if (k == "CurveRgb") globalSettings.CurveRgb = v;
+                    else if (k == "CurveR") globalSettings.CurveR = v;
+                    else if (k == "CurveG") globalSettings.CurveG = v;
+                    else if (k == "CurveB") globalSettings.CurveB = v;
                     else if (k == "Warmth" && int.TryParse(v, out iv)) globalSettings.Warmth = iv / 100.0;
                     else if (k == "Tint" && int.TryParse(v, out iv)) globalSettings.Tint = iv / 100.0;
                     else if (k == "Vibrance" && int.TryParse(v, out iv)) globalSettings.Vibrance = iv / 100.0;
@@ -2693,6 +3123,11 @@ namespace SiiPhotoStudio
                     "Shadows=" + (int)Math.Round(globalSettings.Shadows * 100),
                     "Contrast=" + (int)Math.Round(globalSettings.Contrast * 100),
                     "Blacks=" + (int)Math.Round(globalSettings.Blacks * 100),
+                    "Hdr=" + (int)Math.Round(globalSettings.Hdr * 100),
+                    "CurveRgb=" + (globalSettings.CurveRgb ?? "0,0;255,255"),
+                    "CurveR=" + (globalSettings.CurveR ?? "0,0;255,255"),
+                    "CurveG=" + (globalSettings.CurveG ?? "0,0;255,255"),
+                    "CurveB=" + (globalSettings.CurveB ?? "0,0;255,255"),
                     "Warmth=" + (int)Math.Round(globalSettings.Warmth * 100),
                     "Tint=" + (int)Math.Round(globalSettings.Tint * 100),
                     "Vibrance=" + (int)Math.Round(globalSettings.Vibrance * 100),
@@ -2788,7 +3223,19 @@ namespace SiiPhotoStudio
                         if (planned.Count != 2 || planned[0] != "a.JPG" || planned[1] != "a_1.JPG")
                             throw new Exception("ASSERT_FAIL: Name collision planner returned " + string.Join(",", planned));
 
-                        Console.WriteLine(string.Format("SELFTEST_OK wm={0} lum={1:F1} gpsStripped=True collisionSafe=True", chosen, lum));
+                        // 3. Test Tone Curve LUT + Local HDR
+                        float[] cLut = PhotoEngine.BuildCurveLut256("0,0;64,50;192,210;255,255");
+                        if (cLut == null || cLut.Length != 256 || cLut[64] >= 0.25f || cLut[192] <= 0.78f)
+                            throw new Exception("ASSERT_FAIL: Tone curve LUT evaluation invalid!");
+                        ProcessSettings hdrCfg = new ProcessSettings { Hdr = 0.45, CurveRgb = "0,0;64,50;192,210;255,255" };
+                        string hdrChosen; double hdrLum;
+                        using (Bitmap hdrOut = PhotoEngine.ProcessBitmap(src, wmW, wmB, hdrCfg, out hdrChosen, out hdrLum, true))
+                        {
+                            if (hdrOut.Width != src.Width || hdrOut.Height != src.Height)
+                                throw new Exception("ASSERT_FAIL: HDR output dimension mismatch!");
+                        }
+
+                        Console.WriteLine(string.Format("SELFTEST_OK wm={0} lum={1:F1} gpsStripped=True collisionSafe=True curveHdr=True", chosen, lum));
                     }
                 }
                 try { File.Delete(tmpIn); } catch { }
