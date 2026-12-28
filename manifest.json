@@ -1,16 +1,23 @@
 {
-  "name": "SII LAB M-5.0 · PhotoWatermarkStudio",
-  "short_name": "SII LAB 5.0",
-  "description": "零依赖跨平台硬件加速批量修图、智能选片、参考图配色迁移与自适应水印暗房",
+  "name": "SII LAB M-5.1 · PhotoWatermarkStudio",
+  "short_name": "SII LAB",
+  "description": "零依赖跨平台硬件加速批量修图、智能选片、参考图配色迁移与自适应水印暗房（支持桌面与手机 PWA）",
   "start_url": "./index.html",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#131211",
   "theme_color": "#1d1b18",
   "icons": [
     {
-      "src": "assets/watermarks/clean_wm_white_simple.png",
-      "sizes": "412x417",
+      "src": "assets/icons/apple-touch-icon.png",
+      "sizes": "180x180",
       "type": "image/png"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

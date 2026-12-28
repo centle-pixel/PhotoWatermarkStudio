@@ -2,6 +2,15 @@
 import { BUILTIN_RECIPES } from './engine/recipes.js';
 import { createIdentityCurves, cloneCurves } from './engine/curve.js';
 
+export function isMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  const uaMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+  const narrow = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(max-width: 860px)').matches
+    : window.innerWidth <= 860;
+  return uaMobile || narrow;
+}
+
 export function createDefaultState() {
   return {
     photos: [],

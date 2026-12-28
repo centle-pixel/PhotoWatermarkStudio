@@ -15,7 +15,10 @@ export function hammingDistance64(hA, hB) {
 }
 
 export class WorkerPool {
-  constructor(size = Math.min(Math.max(2, (navigator.hardwareConcurrency || 4) - 1), 4)) {
+  constructor(size) {
+    const isMob = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+    const defaultSize = isMob ? 2 : Math.min(Math.max(2, (navigator.hardwareConcurrency || 4) - 1), 4);
+    this.size = size || defaultSize;
     this.size = size;
     this.workers = [];
     this.queue = [];       // high & normal priority

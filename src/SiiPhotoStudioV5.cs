@@ -11,11 +11,11 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("萨传修图水印助手")]
-[assembly: AssemblyDescription("PhotoWatermarkStudio 5.0 (SII LAB M-5.0) - WebGPU/WebGL2 硬件加速批量修图与自适应水印工坊")]
+[assembly: AssemblyDescription("PhotoWatermarkStudio 5.1 (SII LAB M-5.1) - 桌面与移动端 Snapseed 风格硬件加速修图与自适应水印工坊")]
 [assembly: AssemblyCompany("SII Media · Surrey International Institute, DUFE")]
-[assembly: AssemblyProduct("PhotoWatermarkStudio 5.0 (SII LAB M-5.0)")]
-[assembly: AssemblyVersion("5.0.0.0")]
-[assembly: AssemblyFileVersion("5.0.0.0")]
+[assembly: AssemblyProduct("PhotoWatermarkStudio 5.1 (SII LAB M-5.1)")]
+[assembly: AssemblyVersion("5.1.0.0")]
+[assembly: AssemblyFileVersion("5.1.0.0")]
 
 namespace SiiPhotoStudioM5
 {
@@ -87,8 +87,8 @@ namespace SiiPhotoStudioM5
                 StringBuilder sb = new StringBuilder(len + 1);
                 GetWindowText(hWnd, sb, sb.Capacity);
                 string title = sb.ToString();
-                if (title.IndexOf("SII LAB M-5.0", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    title.IndexOf("PhotoWatermarkStudio 5.0", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (title.IndexOf("SII LAB M-5", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    title.IndexOf("PhotoWatermarkStudio 5", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     found = hWnd;
                     return false;
@@ -462,18 +462,21 @@ namespace SiiPhotoStudioM5
                 using (EmbeddedServer srv = new EmbeddedServer())
                 {
                     srv.Start(false);
-                    if (srv.ResourceCount != 26)
+                    if (srv.ResourceCount != 30)
                     {
-                        throw new Exception("Expected 26 embedded resources, got " + srv.ResourceCount);
+                        throw new Exception("Expected 30 embedded resources, got " + srv.ResourceCount);
                     }
 
                     string[][] checks = new string[][]
                     {
                         new string[] { "/", "200", "text/html" },
-                        new string[] { "/src/css/theme_v5.css?v=5.0.6", "200", "text/css" },
-                        new string[] { "/src/js/main.js?v=5.0.6", "200", "javascript" },
+                        new string[] { "/src/css/theme_v5.css?v=5.1.0", "200", "text/css" },
+                        new string[] { "/src/css/mobile_v5.css?v=5.1.0", "200", "text/css" },
+                        new string[] { "/src/js/main.js?v=5.1.0", "200", "javascript" },
+                        new string[] { "/src/js/mobile.js?v=5.1.0", "200", "javascript" },
                         new string[] { "/sw.js", "200", "javascript" },
                         new string[] { "/assets/watermarks/clean_wm_white.png", "200", "image/png" },
+                        new string[] { "/assets/icons/apple-touch-icon.png", "200", "image/png" },
                         new string[] { "/assets/demo/auditorium.jpg", "200", "image/jpeg" },
                         new string[] { "/__ping", "204", "text/plain" }
                     };

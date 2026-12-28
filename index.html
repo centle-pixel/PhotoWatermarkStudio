@@ -2,15 +2,21 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SII LAB M-5.0 · PhotoWatermarkStudio 5.0</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SII LAB">
+<meta name="mobile-web-app-capable" content="yes">
+<title>SII LAB M-5.1 · PhotoWatermarkStudio 5.1</title>
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#1d1b18">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232c2a27'/%3E%3Cstop offset='1' stop-color='%23171614'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23m)' stroke='%2344403a' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23d9352b'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="src/css/theme_v5.css?v=5.0.6">
+<link rel="stylesheet" href="src/css/theme_v5.css?v=5.1.0">
+<link rel="stylesheet" href="src/css/mobile_v5.css?v=5.1.0">
 </head>
 <body>
-<input id="fileInput" type="file" multiple accept="image/*" style="display:none">
+<input id="fileInput" type="file" multiple accept="image/*,.heic,.heif" style="display:none">
 <input id="refImgInput" type="file" accept="image/*" style="display:none">
 <input id="recipeImportInput" type="file" accept=".json,application/json" style="display:none">
 <input id="cubeImportInput" type="file" accept=".cube,.txt" style="display:none">
@@ -25,7 +31,7 @@
       <div class="brand-left">
         <span class="leica-jewel"></span>
         <span class="brand-name">SII LAB</span>
-        <span class="brand-ver">M-5.0</span>
+        <span class="brand-ver">M-5.1</span>
       </div>
       <div class="row" style="gap:5px;">
         <button class="btn btn-sm" id="btnTheme" title="切换黑漆机身 / 银铬机身"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span id="btnThemeText">银铬</span></button>
@@ -519,6 +525,32 @@
 
   <!-- Right Stage -->
   <section class="stage">
+    <!-- Mobile Snapseed-style Top Bar (hidden on desktop > 860px) -->
+    <div class="mob-only mob-topbar" id="mobTopbar">
+      <div class="mob-top-left">
+        <span class="leica-jewel"></span>
+        <span class="mob-brand">SII</span>
+        <button class="mob-pill" id="mobCounter">00/00</button>
+        <button class="mob-pill" id="mobBtnImport">+ 导入</button>
+      </div>
+      <button class="mob-pill mob-proxy-pill" id="mobProxyPill">
+        <span class="led-amber" id="mobProxyLed"></span>
+        <span id="mobProxyTxt">800px</span>
+      </button>
+      <div class="mob-top-right">
+        <button class="mob-icon-btn" id="mobBtnCompare" title="按住看原图 / 轻点分屏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/><path d="M12 4h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7z" fill="currentColor" fill-opacity="0.22"/></svg>
+        </button>
+        <button class="mob-icon-btn" id="mobBtnStack" title="修改记录">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 18 10 5 10-5"/></svg>
+          <span class="mob-stack-badge" id="mobStackBadge">0</span>
+        </button>
+        <button class="mob-icon-btn" id="mobBtnTheme" title="切换黑漆 / 银铬">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+        </button>
+      </div>
+    </div>
+
     <div class="stage-topbar">
       <div class="top-left">
         <button class="btn btn-sm" id="btnImport"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>导入</button>
@@ -630,6 +662,21 @@
         <div class="loupe-box" id="loupeBox"><canvas id="loupeCanvas" width="196" height="196"></canvas><span class="loupe-tag" id="loupeTag">100% LOUPE</span></div>
       </div>
       <div class="zoom-toast" id="zoomToast">100%</div>
+
+      <!-- Mobile Snapseed Gesture Overlays (hidden on desktop > 860px) -->
+      <div class="mob-only mob-gauge" id="mobGauge">
+        <div class="mob-gauge-head">
+          <span id="mobGaugeName">曝光 EV</span>
+          <span class="mob-gauge-val" id="mobGaugeVal">0.00</span>
+        </div>
+        <div class="mob-ruler-track">
+          <div class="mob-ruler-zero" id="mobGaugeZero"></div>
+          <div class="mob-ruler-fill" id="mobGaugeFill"></div>
+        </div>
+      </div>
+      <div class="mob-only mob-orig-pill" id="mobOrigPill">ORIGINAL · 原图对比中</div>
+      <div class="mob-only mob-param-menu" id="mobParamMenu"></div>
+      <div class="mob-only mob-gesture-hint" id="mobGestureHint">↕ 上下滑动切参数 · ↔ 左右滑动调数值</div>
     </div>
 
     <!-- Authentic 35mm Sprocket Filmstrip with Burst Brackets -->
@@ -659,6 +706,54 @@
         <span class="film-edge-txt">DUFE-SII ARCHIVE</span>
         <span class="film-edge-txt">GPU ACCEL</span>
       </div>
+    </div>
+
+    <!-- Mobile Snapseed Visual Looks Strip (hidden on desktop > 860px) -->
+    <div class="mob-only mob-looks-tray" id="mobLooksTray">
+      <div class="mob-looks-row" id="mobLooksRow"></div>
+    </div>
+
+    <!-- Mobile Snapseed 4-Entry Main Bottom Dock -->
+    <nav class="mob-only mob-dock" id="mobDock">
+      <button class="mob-dock-btn" data-dock="cull">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>选片</span>
+      </button>
+      <button class="mob-dock-btn" data-dock="looks">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>
+        <span>样式</span>
+      </button>
+      <button class="mob-dock-btn" data-dock="tools">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>工具</span>
+      </button>
+      <button class="mob-dock-btn" data-dock="export">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M12 3v12m0-12-4 4m4-4 4 4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        <span>导出</span>
+      </button>
+    </nav>
+
+    <!-- Mobile Active Tool Confirm Bar (X · ≡ · 自动 · ✓) -->
+    <div class="mob-only mob-tool-bar" id="mobToolBar">
+      <button class="mob-icon-btn" id="mobToolCancel" title="取消">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <button class="mob-pill mob-pill-lg" id="mobToolParams">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span>参数</span>
+      </button>
+      <button class="mob-pill mob-pill-lg" id="mobToolAuto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="m12 3 2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg>
+        <span>自动</span>
+      </button>
+      <button class="mob-icon-btn mob-ok-btn" id="mobToolApply" title="应用">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 5 5L20 7"/></svg>
+      </button>
+    </div>
+
+    <!-- Mobile Bottom Sheet Overlay -->
+    <div class="mob-only mob-sheet-overlay" id="mobSheetOverlay">
+      <div class="mob-sheet-panel" id="mobSheetPanel"></div>
     </div>
   </section>
 
@@ -713,6 +808,6 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="src/js/main.js?v=5.0.6"></script>
+<script type="module" src="src/js/main.js?v=5.1.0"></script>
 </body>
 </html>

@@ -1,25 +1,26 @@
-# PhotoWatermarkStudio 5.0 (SII LAB M-5.0)
+# PhotoWatermarkStudio 5.1 (SII LAB M-5.1)
 
-> 面向 **DUFE-SII（东北财经大学萨里国际学院媒体部）** 摄影修图与加水印工作流的轻量级桌面 / 跨平台离线工坊。  
-> M-5.0 延续 M-4.7 徕卡黑漆 / 银铬阳极氧化铝机械暗房质感，全面升级为 **WebGPU / WebGL2 双硬件加速 + 智能代理工作流 + 多核选片 + CIE Lab 配色迁移 + 四格式流式导出** 架构，**零外部运行时依赖、零构建步骤、全本地离线运行、无遥测**。
+> 面向 **DUFE-SII（东北财经大学萨里国际学院媒体部）** 摄影修图与加水印工作流的轻量级 **桌面 + 手机（iPhone / 安卓）全端离线工坊**。  
+> M-5.1 延续 M-4.7 徕卡黑漆 / 银铬阳极氧化铝机械暗房质感，在桌面端 **WebGPU / WebGL2 双硬件加速 + 智能代理 + 多核选片 + CIE Lab 配色迁移 + 四格式流式导出** 基础上，新增借鉴 **Snapseed** 的手机端全屏手势暗房、iPhone 内存护栏与系统级 **`直存相册`** 导出，**零外部运行时依赖、零构建步骤、全本地离线运行、无遥测**。
 
 ---
 
 ## 快速开始（3 种方式任选）
 
-### 方式一：直接下载单文件桌面版 EXE（最省心）
-前往 [GitHub Releases](https://github.com/centle-pixel/PhotoWatermarkStudio/releases/tag/v5.0.0) 下载 **`SiiPhotoStudio-v5.0-win64.exe`**（页面显示为 **`萨传修图水印助手-v5.0.exe`**），双击即开，无需安装 Python / Node.js 或任何运行库。
+### 方式一：直接下载单文件桌面版 EXE（Windows 最省心）
+前往 [GitHub Releases](https://github.com/centle-pixel/PhotoWatermarkStudio/releases/tag/v5.1.0) 下载 **`SiiPhotoStudio-v5.1-win64.exe`**（页面显示为 **`萨传修图水印助手-v5.1.exe`**），双击即开，无需安装 Python / Node.js 或任何运行库。
 - 首次运行若出现 Windows SmartScreen「已保护你的电脑」提示，可点击「更多信息 → 仍要运行」，或改用下方的**方式二**本地编译（完全免弹窗）。
 - 桌面版内置纯 `TcpListener` 本地资源服务器与暗色标题栏 Edge/Chrome 应用窗口，关闭窗口自动清理退出；默认绑定稳定本机端口 `15050–15055`，重启后完整保留偏好设置、自定义配方与 OPFS 代理缓存。
 
 ### 方式二：一键本地编译启动（推荐 · 免 SmartScreen 弹窗）
-1. 下载 Release 中的 **`PhotoWatermarkStudio-v5.0.zip`** 或仓库右上角 `Code → Download ZIP` 并解压。
+1. 下载 Release 中的 **`PhotoWatermarkStudio-v5.1.zip`** 或仓库右上角 `Code → Download ZIP` 并解压。
 2. 双击 **`1_一键本地编译启动.bat`**（调用 Windows 10/11 系统自带 `.NET Framework 4.x csc.exe`，约 1 秒完成编译）。
 3. 程序自动安装到 `%LOCALAPPDATA%\SiiPhotoStudio_M5\萨传修图水印助手.exe`，并在桌面生成带图标的快捷方式 **`萨传修图水印助手.lnk`**，随即启动。
 
-### 方式三：浏览器 / PWA 模式（支持 Windows / macOS / iPad）
-- Windows 下双击 **`启动本地服务.bat`**，自动启动本地服务并打开 `http://127.0.0.1:5050/`。
-- 也可直接部署到 GitHub Pages 或任意静态服务器，首次访问后可通过 Service Worker 离线使用。
+### 方式三：手机端 / 浏览器 PWA（国内免梯子 · iPhone & 安卓通吃）
+- **国内免梯子部署**：注册 **腾讯云 EdgeOne Pages** 或 **阿里云 ESA Pages**，直接绑定本 GitHub 仓库（零构建命令、直接发布根目录），2 分钟即可获得国内边缘节点直连的 HTTPS 链接。
+- **iPhone 添加到桌面**：用 Safari 打开网址 → 点底部「分享 → **添加到主屏幕**」，即可生成带红点图标的全屏独立 App（首次打开缓存后**断网也能用**）。
+- **本地浏览器体验**：Windows 下双击 **`启动本地服务.bat`**，自动打开 `http://127.0.0.1:5050/`。
 
 ---
 
@@ -70,6 +71,11 @@
 ---
 
 ## 更新日志
+
+### v5.1.0 (M-5.1 · 2026-12-28)
+- **Snapseed 风格手机端竖屏暗房**：窄屏（`≤ 860px`）自动切换为全屏画布 + 底部 4 键（`选片 / 样式 / 工具 / 导出`），支持 **十字手势调色**（在照片上上下滑切参数、左右滑无级调值）、实时缩略图「样式」卡片、3×3「工具」宫格、按住对比原图/轻点分屏与 Edit Stack 修改记录角标。
+- **iPhone 专项护栏与直存相册**：手机端默认开启 `800px` 极速代理、Worker 锁 `2` 核、纹理池缩容至 `3` 张；放开 `.heic / .heif` 选图；扩展 WebP / AVIF 双重编码回退检测；新增 **`直存相册（Web Share API，≤15 张）`** 与 **`分批 ZIP（每 15 张防爆内存）`**；补齐 `180×180` / `512×512` 正式 PWA 桌面图标与灵动岛/小白条安全区适配。
+- **桌面端零退化**：Windows `.exe` 同步升级至 `5.1.0.0`（内嵌全部 30 个资源通过 `--selftest`），`sw.js` 升级为 `sii-lab-m5-v8`。
 
 ### v5.0.0 (M-5.0 · 2026-12-28)
 - **全新架构与单文件桌面版 EXE**：迁移为零构建、零后端、全本地离线 PWA 架构，并提供 `.NET Framework 4.x` 单文件启动器 `SiiPhotoStudio-v5.0-win64.exe`（内嵌全部 26 个前端与官方水印资源、`TcpListener` 稳定端口服务、暗色标题栏、单实例激活与 `--selftest` 自检）。

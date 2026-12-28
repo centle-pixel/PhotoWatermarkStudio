@@ -4,7 +4,7 @@
 
 import { injectSafeExifJpeg } from './exif.js';
 import { createZipBlob } from './zip.js';
-import { computeCropRect } from '../state.js';
+import { computeCropRect, isMobileViewport } from '../state.js';
 
 const FORMAT_SPECS = {
   jpeg: { mime: 'image/jpeg', ext: 'jpg', lossy: true, label: 'JPEG' },
@@ -23,10 +23,20 @@ async function encodeWithCap(canvas, spec, maxKB) {
   const initialQuality = spec.lossy ? (maxKB > 0 ? 0.92 : 0.93) : undefined;
   let best = await canvasToBlob(canvas, actualSpec.mime, initialQuality);
 
-  // Detect browsers that silently fall back (e.g., to image/png) or return null when AVIF encoding isn't supported
+  // Detect browsers that silently fall back (e.g., to image/png) or return null when AVIF/WebP encoding isn't supported
   if (actualSpec.mime === 'image/avif' && (!best || best.type !== 'image/avif')) {
     actualSpec = FORMAT_SPECS.webp;
-    fallbackNotice = '当前浏览器不支持 AVIF 编码，已自动改用 WebP 导出';
+    best = await canvasToBlob(canvas, actualSpec.mime, maxKB > 0 ? 0.92 : 0.93);
+    if (!best || best.type !== 'image/webp') {
+      actualSpec = FORMAT_SPECS.jpeg;
+      fallbackNotice = '当前浏览器不支持 AVIF/WebP 编码，已自动改用 JPEG 导出';
+      best = await canvasToBlob(canvas, actualSpec.mime, maxKB > 0 ? 0.92 : 0.93);
+    } else {
+      fallbackNotice = '当前浏览器不支持 AVIF 编码，已自动改用 WebP 导出';
+    }
+  } else if (actualSpec.mime === 'image/webp' && (!best || best.type !== 'image/webp')) {
+    actualSpec = FORMAT_SPECS.jpeg;
+    fallbackNotice = '当前浏览器不支持 WebP 编码，已自动改用 JPEG 导出';
     best = await canvasToBlob(canvas, actualSpec.mime, maxKB > 0 ? 0.92 : 0.93);
   }
 
@@ -129,6 +139,18 @@ function uniqueName(rawName, ext, usedSet) {
   return candidate;
 }
 
+function triggerZipDownload(entries, filename) {
+  const zipBlob = createZipBlob(entries);
+  const url = URL.createObjectURL(zipBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4500);
+}
+
 export async function runBatchExport({
   photos,
   gpuEngine,
@@ -145,12 +167,14 @@ export async function runBatchExport({
   maxKB = 0,
   exifMode = 'whitelist',
   preferFolder = false,
+  destMode = null,
   onProgress,
   abortSignal,
 }) {
   if (!photos.length) return { exported: 0, mode: 'none' };
+  const effectiveDest = destMode || (preferFolder ? 'folder' : 'zip');
   let dirHandle = null;
-  if (preferFolder && typeof window.showDirectoryPicker === 'function') {
+  if (effectiveDest === 'folder' && typeof window.showDirectoryPicker === 'function') {
     try {
       dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
     } catch {
@@ -158,10 +182,16 @@ export async function runBatchExport({
     }
   }
 
+  const isMob = isMobileViewport();
+  const BATCH_CHUNK = 15;
   const spec = FORMAT_SPECS[format] || FORMAT_SPECS.jpeg;
   const usedNames = new Set();
   const zipEntries = [];
-  const csvRows = ['文件名,格式,原尺寸,输出尺寸,体积KB,水印,配方,EXIF'];
+  const shareFiles = [];
+  const csvHeader = '文件名,格式,原尺寸,输出尺寸,体积KB,水印,配方,EXIF';
+  const csvRows = [csvHeader];
+  const dateStr = new Date().toISOString().slice(0, 10);
+  let partIdx = 1;
   let exported = 0;
   let fallbackNotice = '';
 
@@ -221,6 +251,9 @@ export async function runBatchExport({
         const wr = await fh.createWritable();
         await wr.write(bytes);
         await wr.close();
+      } else if (effectiveDest === 'share') {
+        shareFiles.push(new File([bytes], outName, { type: encoded.mime }));
+        zipEntries.push({ name: outName, data: bytes });
       } else {
         zipEntries.push({ name: outName, data: bytes });
       }
@@ -233,9 +266,49 @@ export async function runBatchExport({
 
       // Free backing canvas immediately
       canvas.width = 0; canvas.height = 0;
+
+      // Chunked ZIP flush to prevent mobile browser OOM on large rolls
+      if (effectiveDest === 'batch-zip' && zipEntries.length >= BATCH_CHUNK && i < photos.length - 1) {
+        const partCsv = new TextEncoder().encode('\uFEFF' + csvRows.join('\r\n'));
+        zipEntries.push({ name: `导出清单_part${partIdx}.csv`, data: partCsv });
+        triggerZipDownload(zipEntries, `SII_LAB_Export_${dateStr}_part${partIdx}.zip`);
+        zipEntries.length = 0;
+        csvRows.length = 0;
+        csvRows.push(csvHeader);
+        partIdx++;
+        await new Promise((r) => setTimeout(r, 120));
+      } else if (isMob) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
     }
   } finally {
     session.dispose();
+  }
+
+  // Native mobile Web Share API (saves directly to iPhone Photos / Android Gallery)
+  if (effectiveDest === 'share' && shareFiles.length > 0) {
+    const canShare = typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      shareFiles.length <= BATCH_CHUNK &&
+      navigator.canShare({ files: shareFiles });
+    if (canShare) {
+      try {
+        await navigator.share({ files: shareFiles, title: 'SII LAB M-5.1 成片' });
+        if (onProgress) onProgress(exported, photos.length, '完成');
+        return { exported, mode: 'share', fallbackNotice };
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          if (onProgress) onProgress(exported, photos.length, '已取消分享');
+          return { exported, mode: 'share-cancelled', fallbackNotice };
+        }
+      }
+    } else if (shareFiles.length > BATCH_CHUNK) {
+      fallbackNotice = `超过 ${BATCH_CHUNK} 张已自动改为 ZIP 打包下载`;
+    } else {
+      fallbackNotice = fallbackNotice
+        ? `${fallbackNotice}；当前环境不支持直存相册，已改用 ZIP`
+        : '当前环境不支持直存相册，已改用 ZIP 下载';
+    }
   }
 
   // Write UTF-8 BOM manifest CSV
@@ -246,18 +319,13 @@ export async function runBatchExport({
     await cwr.write(csvBytes);
     await cwr.close();
   } else if (zipEntries.length > 0) {
-    zipEntries.push({ name: '导出清单.csv', data: csvBytes });
-    const zipBlob = createZipBlob(zipEntries);
-    const url = URL.createObjectURL(zipBlob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `SII_LAB_Export_${new Date().toISOString().slice(0, 10)}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    zipEntries.push({ name: partIdx > 1 ? `导出清单_part${partIdx}.csv` : '导出清单.csv', data: csvBytes });
+    const zipName = partIdx > 1
+      ? `SII_LAB_Export_${dateStr}_part${partIdx}.zip`
+      : `SII_LAB_Export_${dateStr}.zip`;
+    triggerZipDownload(zipEntries, zipName);
   }
 
   if (onProgress) onProgress(exported, photos.length, '完成');
-  return { exported, mode: dirHandle ? 'folder' : 'zip', fallbackNotice };
+  return { exported, mode: dirHandle ? 'folder' : (partIdx > 1 ? 'batch-zip' : 'zip'), fallbackNotice };
 }

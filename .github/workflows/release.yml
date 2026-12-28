@@ -23,7 +23,9 @@ jobs:
             /resource:manifest.json,manifest.json ^
             /resource:sw.js,sw.js ^
             /resource:src\css\theme_v5.css,src/css/theme_v5.css ^
+            /resource:src\css\mobile_v5.css,src/css/mobile_v5.css ^
             /resource:src\js\main.js,src/js/main.js ^
+            /resource:src\js\mobile.js,src/js/mobile.js ^
             /resource:src\js\state.js,src/js/state.js ^
             /resource:src\js\gl\shaders.js,src/js/gl/shaders.js ^
             /resource:src\js\gl\gpu-engine.js,src/js/gl/gpu-engine.js ^
@@ -45,8 +47,10 @@ jobs:
             /resource:assets\demo\auditorium.jpg,assets/demo/auditorium.jpg ^
             /resource:assets\demo\campus.jpg,assets/demo/campus.jpg ^
             /resource:assets\demo\concert.jpg,assets/demo/concert.jpg ^
+            /resource:assets\icons\apple-touch-icon.png,assets/icons/apple-touch-icon.png ^
+            /resource:assets\icons\icon-512.png,assets/icons/icon-512.png ^
             /out:萨传修图水印助手.exe src\SiiPhotoStudioV5.cs
-          copy /y 萨传修图水印助手.exe SiiPhotoStudio-v5.0-win64.exe
+          copy /y 萨传修图水印助手.exe SiiPhotoStudio-v5.1-win64.exe
 
       - name: Run EXE self-test
         shell: pwsh
@@ -59,20 +63,20 @@ jobs:
       - name: Package Release ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path "萨传修图水印助手.exe","萨传修图水印助手_使用说明书.html","1_一键本地编译启动.bat","启动本地服务.bat","index.html","manifest.json","sw.js","src","assets","README.md","RELEASE_NOTES_v5.0.0.md","LICENSE" -DestinationPath "PhotoWatermarkStudio-v5.0.zip" -Force
+          Compress-Archive -Path "萨传修图水印助手.exe","萨传修图水印助手_使用说明书.html","1_一键本地编译启动.bat","启动本地服务.bat","index.html","manifest.json","sw.js","src","assets","README.md","RELEASE_NOTES_v5.1.0.md","LICENSE" -DestinationPath "PhotoWatermarkStudio-v5.1.zip" -Force
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SiiPhotoStudio-v5.0-win64
+          name: SiiPhotoStudio-v5.1-win64
           path: |
-            SiiPhotoStudio-v5.0-win64.exe
-            PhotoWatermarkStudio-v5.0.zip
+            SiiPhotoStudio-v5.1-win64.exe
+            PhotoWatermarkStudio-v5.1.zip
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            SiiPhotoStudio-v5.0-win64.exe
-            PhotoWatermarkStudio-v5.0.zip
+            SiiPhotoStudio-v5.1-win64.exe
+            PhotoWatermarkStudio-v5.1.zip

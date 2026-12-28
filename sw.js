@@ -1,10 +1,13 @@
-const CACHE_NAME = 'sii-lab-m5-v7';
+const CACHE_NAME = 'sii-lab-m5-v8';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './sw.js',
   './src/css/theme_v5.css',
+  './src/css/mobile_v5.css',
   './src/js/main.js',
+  './src/js/mobile.js',
   './src/js/state.js',
   './src/js/gl/shaders.js',
   './src/js/gl/gpu-engine.js',
@@ -22,7 +25,9 @@ const APP_SHELL = [
   './assets/watermarks/clean_wm_white.png',
   './assets/watermarks/clean_wm_white_simple.png',
   './assets/watermarks/clean_wm_black.png',
-  './assets/watermarks/clean_wm_black_simple.png'
+  './assets/watermarks/clean_wm_black_simple.png',
+  './assets/icons/apple-touch-icon.png',
+  './assets/icons/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

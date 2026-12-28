@@ -9,12 +9,14 @@ import { buildBuiltinWarmCinemaLut33, composeLut33, exportCubeLUT, parseCubeLUT,
 import { bakeColorMatchLut33, extractStatsFromImage } from './engine/colormatch.js';
 import { BUILTIN_RECIPES, loadCustomRecipes, parseRecipeJson, saveCustomRecipes, serializeRecipe } from './engine/recipes.js';
 import { runBatchExport } from './engine/exporter.js';
+import { initMobileController } from './mobile.js';
 import {
   computeCropRect,
   createDefaultState,
   getActiveCurves,
   getActiveTone,
   getRenderStateForPhoto,
+  isMobileViewport,
   redoHistory,
   snapshotHistory,
   undoHistory,
@@ -82,6 +84,7 @@ let dragSettleTimer = null;
 let lastWmOverlayKey = '';
 let lastWmDecision = { useWhite: true, luma: 120, photoId: null };
 let wmDirty = true;
+let mobileCtrl = null;
 
 const PREFS_KEY = 'sii_m5_prefs';
 
@@ -108,7 +111,14 @@ function savePrefs() {
 function loadPrefs() {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return;
+    if (!raw) {
+      // Mobile first-launch safeguard: default to 800px fast proxy to protect iOS/Android memory
+      if (isMobileViewport()) {
+        proxyMgr.mode = 'fast';
+        document.querySelectorAll('#proxyModeBar .seg-btn').forEach((x) => x.classList.toggle('active', x.dataset.proxy === 'fast'));
+      }
+      return;
+    }
     const p = JSON.parse(raw);
     if (p.theme === 'light') {
       document.documentElement.classList.add('light');
@@ -254,6 +264,7 @@ async function refreshProxyStats() {
       ? `本地缓存 ${st.count} 张 · ${st.backend}`
       : `未生成缓存 · ${st.backend} 就绪`;
   }
+  mobileCtrl?.sync();
 }
 
 function updateDialUI(el, valEl, text) {
@@ -657,7 +668,7 @@ async function renderCurrent(immediate = false) {
   }
 }
 
-// Bounded LRU cache for split-compare original images (max 6 entries so memory stays flat)
+// Bounded LRU cache for split-compare original images (2 on mobile, 6 on desktop)
 const origImgCache = new Map();
 function loadOrigThumbnail(photo) {
   if (origImgCache.has(photo.id)) {
@@ -666,10 +677,11 @@ function loadOrigThumbnail(photo) {
     origImgCache.set(photo.id, hit);
     return Promise.resolve(hit);
   }
+  const maxCache = isMobileViewport() ? 2 : 6;
   return new Promise((res) => {
     const im = new Image();
     im.onload = () => {
-      while (origImgCache.size >= 6) {
+      while (origImgCache.size >= maxCache) {
         origImgCache.delete(origImgCache.keys().next().value);
       }
       origImgCache.set(photo.id, im);
@@ -830,6 +842,7 @@ async function selectPhoto(idx) {
     if (mySeq !== selectSeq) return;
     if (loupeMode) ensureOrigLoupeBitmap(p);
     prefetchNeighbors(idx);
+    mobileCtrl?.sync();
   } finally {
     if (mySeq === selectSeq) sharedWorkerPool.setForegroundBusy(false);
   }
@@ -1018,7 +1031,7 @@ async function importDemoRoll() {
 }
 
 async function importFileList(fileList) {
-  const files = [...fileList].filter((f) => /\.(jpe?g|png|webp|bmp)$/i.test(f.name) || f.type.startsWith('image/'));
+  const files = [...fileList].filter((f) => /\.(jpe?g|png|webp|bmp|heic|heif)$/i.test(f.name) || f.type.startsWith('image/'));
   if (!files.length) { showToast('未检测到支持的图片文件'); return; }
   files.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
 
@@ -1690,7 +1703,7 @@ function bindEvents() {
   });
 
   $('btnCancel').onclick = () => { exportAbort?.abort(); $('btnCancel').disabled = true; };
-  $('btnExport').onclick = async () => {
+  async function executeExport(destOverride = null) {
     const targets = activeExportScope === 'pick'
       ? state.photos.filter((p) => p.status === 'pick')
       : activeExportScope === 'ok'
@@ -1706,6 +1719,7 @@ function bindEvents() {
 
     const maxEdge = activeSizeVal === 'custom' ? (+$('txtCustomPx').value || 0) : (+activeSizeVal || 0);
     const maxKB = activeCapVal === 'custom' ? Math.round((+$('txtCustomMB').value || 0) * 1024) : (+activeCapVal || 0);
+    const destMode = destOverride || activeExportDest;
 
     try {
       const res = await runBatchExport({
@@ -1723,7 +1737,8 @@ function bindEvents() {
         maxEdge,
         maxKB,
         exifMode: activeExportExif,
-        preferFolder: activeExportDest === 'folder',
+        preferFolder: destMode === 'folder',
+        destMode,
         abortSignal: exportAbort.signal,
         onProgress: (done, total, name) => {
           const pct = Math.round((done / Math.max(1, total)) * 100);
@@ -1731,8 +1746,14 @@ function bindEvents() {
           setStatus(`导出中 (${done}/${total}) · ${name}`);
         },
       });
-      setStatus(`DONE · 已导出 ${res.exported} 张 (${res.mode === 'folder' ? '直写文件夹' : 'ZIP 打包'} + 导出清单.csv)${res.fallbackNotice ? ` · ${res.fallbackNotice}` : ''}`);
-      showToast(res.fallbackNotice ? `已导出 ${res.exported} 张（${res.fallbackNotice}）` : `已成功导出 ${res.exported} 张照片`);
+      if (res.mode === 'share-cancelled') {
+        setStatus('READY · 已取消系统分享');
+        showToast('已取消分享保存');
+      } else {
+        const modeLbl = res.mode === 'folder' ? '直写文件夹' : res.mode === 'share' ? '直存相册' : res.mode === 'batch-zip' ? '分批 ZIP' : 'ZIP 打包';
+        setStatus(`DONE · 已导出 ${res.exported} 张 (${modeLbl}${res.mode === 'share' ? '' : ' + 导出清单.csv'})${res.fallbackNotice ? ` · ${res.fallbackNotice}` : ''}`);
+        showToast(res.fallbackNotice ? `已导出 ${res.exported} 张（${res.fallbackNotice}）` : `已导出 ${res.exported} 张（${modeLbl}）`);
+      }
     } catch (err) {
       setStatus(`ERROR · 导出中断: ${err?.message || err}`);
       showToast(`导出失败：${err?.message || err}`);
@@ -1741,7 +1762,9 @@ function bindEvents() {
       $('btnExport').disabled = false;
       setTimeout(() => { $('expProgTrack').style.display = 'none'; }, 1600);
     }
-  };
+  }
+  $('btnExport').onclick = () => executeExport(null);
+  window.__siiExecuteExport = executeExport;
 
   // Help Modal & Keyboard
   $('btnHelp').onclick = () => $('helpModal').classList.add('open');
@@ -1783,6 +1806,31 @@ async function init() {
     gpu.init($('previewCanvas'), preferredGpuMode),
   ]);
   await refreshProxyStats();
+
+  // Initialize Snapseed-inspired mobile controller (active only <= 860px)
+  mobileCtrl = initMobileController({
+    getState: () => state,
+    getCustomRecipes: () => customRecipes,
+    getProxyMode: () => proxyMgr.mode,
+    getZoom: () => viewZoom,
+    getExportPrefs: () => ({ scope: activeExportScope, fmt: activeExportFmt, cap: activeCapVal, exif: activeExportExif }),
+    applyRecipeById: (id) => {
+      const r = [...BUILTIN_RECIPES, ...customRecipes].find((x) => x.id === id);
+      if (r) applyRecipeObject(r);
+    },
+    markCurvesDirty: () => { curvesDirty = true; },
+    syncAllDials,
+    renderCurrent,
+    selectPhoto,
+    savePrefs,
+    snapshotHistory: () => snapshotHistory(state),
+    showToast,
+    setOrigMode: (on) => { origMode = !!on; renderCurrent(true); },
+    refreshProxyStats,
+    beginInteraction,
+    endInteraction: () => endInteraction(false),
+    triggerExport: (destMode) => window.__siiExecuteExport?.(destMode),
+  });
 
   // Desktop launcher heartbeat (active only when launched via SiiPhotoStudio .exe)
   if (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('desktop') === '1') {

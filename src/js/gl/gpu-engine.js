@@ -149,7 +149,13 @@ export class GpuEngine {
     this._histCtx = this._histCanvas.getContext('2d', { willReadFrequently: true });
   }
 
+  get isMobile() {
+    if (typeof window === 'undefined') return false;
+    return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || window.innerWidth <= 860;
+  }
+
   get maxPreviewDim() {
+    if (this.isMobile) return 1280;
     return this.tier === 'dgpu' ? 2560 : 1920;
   }
 
@@ -185,8 +191,8 @@ export class GpuEngine {
             const rawName = info.description || info.device || info.architecture || info.vendor || 'WebGPU Adapter';
             this.gpuName = cleanGpuLabel(rawName);
             this.tier = classifyGpu(rawName);
-            this.maxLru = this.tier === 'dgpu' ? 7 : 5;
-            this.windowsLockedIgpu = powerPref === 'high-performance' && this.tier === 'igpu';
+            this.maxLru = this.isMobile ? 3 : (this.tier === 'dgpu' ? 7 : 5);
+            this.windowsLockedIgpu = !this.isMobile && powerPref === 'high-performance' && this.tier === 'igpu';
             this._notifyChange();
             return this.getInfo();
           }
@@ -212,8 +218,8 @@ export class GpuEngine {
         this.backend = 'WebGL2';
         this.gpuName = cleanGpuLabel(rawName);
         this.tier = classifyGpu(rawName);
-        this.maxLru = this.tier === 'dgpu' ? 7 : 5;
-        this.windowsLockedIgpu = powerPref === 'high-performance' && this.tier === 'igpu';
+        this.maxLru = this.isMobile ? 3 : (this.tier === 'dgpu' ? 7 : 5);
+        this.windowsLockedIgpu = !this.isMobile && powerPref === 'high-performance' && this.tier === 'igpu';
         canvas.addEventListener('webglcontextlost', (e) => {
           e.preventDefault();
           this.switchPowerPreference(this.powerPref);

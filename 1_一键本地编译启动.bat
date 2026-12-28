@@ -9,7 +9,7 @@ if not exist "%CSC%" (
 set "APPDIR=%LOCALAPPDATA%\SiiPhotoStudio_M5"
 if not exist "%APPDIR%" mkdir "%APPDIR%"
 taskkill /f /im "萨传修图水印助手.exe" >nul 2>nul && ping -n 2 127.0.0.1 >nul
-echo Building PhotoWatermarkStudio 5.0 (SII LAB M-5.0) to %APPDIR% ...
+echo Building PhotoWatermarkStudio 5.1 (SII LAB M-5.1) to %APPDIR% ...
 copy /y "%~dp0src\app.ico" "%APPDIR%\app.ico" >nul
 pushd "%~dp0"
 "%CSC%" /nologo /platform:x64 /target:winexe /optimize+ /win32icon:src\app.ico ^
@@ -17,7 +17,9 @@ pushd "%~dp0"
   /resource:manifest.json,manifest.json ^
   /resource:sw.js,sw.js ^
   /resource:src\css\theme_v5.css,src/css/theme_v5.css ^
+  /resource:src\css\mobile_v5.css,src/css/mobile_v5.css ^
   /resource:src\js\main.js,src/js/main.js ^
+  /resource:src\js\mobile.js,src/js/mobile.js ^
   /resource:src\js\state.js,src/js/state.js ^
   /resource:src\js\gl\shaders.js,src/js/gl/shaders.js ^
   /resource:src\js\gl\gpu-engine.js,src/js/gl/gpu-engine.js ^
@@ -39,6 +41,8 @@ pushd "%~dp0"
   /resource:assets\demo\auditorium.jpg,assets/demo/auditorium.jpg ^
   /resource:assets\demo\campus.jpg,assets/demo/campus.jpg ^
   /resource:assets\demo\concert.jpg,assets/demo/concert.jpg ^
+  /resource:assets\icons\apple-touch-icon.png,assets/icons/apple-touch-icon.png ^
+  /resource:assets\icons\icon-512.png,assets/icons/icon-512.png ^
   /out:"%APPDIR%\萨传修图水印助手.exe" src\SiiPhotoStudioV5.cs
 set "ERR=%errorlevel%"
 popd
