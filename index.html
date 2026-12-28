@@ -455,8 +455,8 @@
       <section class="sec">
         <div class="sec-head"><span class="sec-title">SCOPE · <b>导出范围</b></span></div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;" id="expScopeGroup">
-          <button class="curve-ch-btn active" data-val="pick">仅精选 (<span id="expPickCount">0</span>)</button>
-          <button class="curve-ch-btn" data-val="ok">未标废 (<span id="expOkCount">0</span>)</button>
+          <button class="curve-ch-btn" data-val="pick">仅精选 (<span id="expPickCount">0</span>)</button>
+          <button class="curve-ch-btn active" data-val="ok">未标废 (<span id="expOkCount">0</span>)</button>
           <button class="curve-ch-btn" data-val="cur">仅当前张</button>
         </div>
       </section>
@@ -515,12 +515,16 @@
         <div class="row" style="align-items:center;justify-content:space-between;margin-top:2px;">
           <span style="font-size:11.5px;color:var(--ink-sub);">导出目标</span>
           <div class="seg-bar" style="width:186px;" id="destBar">
-            <button class="seg-btn active" data-dest="zip">ZIP 打包</button>
-            <button class="seg-btn" data-dest="folder">直写文件夹</button>
+            <button class="seg-btn active" data-dest="folder">直存文件夹</button>
+            <button class="seg-btn" data-dest="zip">ZIP 打包</button>
           </div>
         </div>
+        <div class="row hidden-row" id="rowDesktopDir">
+          <input id="txtOutDir" type="text" readonly class="field" style="flex:1;font-size:11px;cursor:default;" title="当前导出文件夹">
+          <button class="btn btn-sm" id="btnPickOutDir">更改目录</button>
+        </div>
         <div style="font-size:11px;color:var(--ink-dim);line-height:1.6;">
-          支持 JPEG / PNG（无损）/ WebP / AVIF；设置体积上限时，无损 PNG 自动通过等比缩图控体积，同名自动 _1 防冲突并附带 导出清单.csv。
+          桌面版默认直存本机文件夹（导出后点右下角「打开目录」查看）；单张导出直接存原格式图片，多张才打包 ZIP 并附带 导出清单.csv。
         </div>
       </section>
     </div>
@@ -778,6 +782,7 @@
       <span class="status-text" id="statusText">READY · 导入照片文件夹或载入体验样片即可开始</span>
     </div>
     <div class="bottom-actions">
+      <button class="btn" id="btnOpenOutDir" style="display:none;">打开目录</button>
       <button class="btn" id="btnCancel" disabled>取消</button>
       <button class="btn btn-primary" id="btnExport">开始批量导出 (<span id="btnExpNum">0</span>)</button>
     </div>

@@ -918,6 +918,8 @@ html.light .preview-frame {
 .ch-w::after, .ch-e::after { top: 50%; transform: translateY(-50%); width: 4px; height: 38px; border-radius: 2px; background: #f4be75; border: 1px solid rgba(0,0,0,0.55); box-shadow: 0 1px 4px rgba(0,0,0,0.65); }
 .ch-w::after { left: 2px; }
 .ch-e::after { right: 2px; }
+.crop-handle:hover::after { border-color: #fff !important; background: #fff; filter: drop-shadow(0 0 6px rgba(244,190,117,0.95)); }
+.ch-nw:hover::after, .ch-ne:hover::after, .ch-sw:hover::after, .ch-se:hover::after { background: transparent; }
 .crop-dim-badge {
   position: absolute; top: 8px; left: 8px;
   background: rgba(15,17,15,0.84);

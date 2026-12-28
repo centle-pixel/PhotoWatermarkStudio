@@ -139,9 +139,8 @@ function uniqueName(rawName, ext, usedSet) {
   return candidate;
 }
 
-function triggerZipDownload(entries, filename) {
-  const zipBlob = createZipBlob(entries);
-  const url = URL.createObjectURL(zipBlob);
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
@@ -149,6 +148,20 @@ function triggerZipDownload(entries, filename) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4500);
+}
+
+function triggerZipDownload(entries, filename) {
+  triggerBlobDownload(createZipBlob(entries), filename);
+}
+
+async function saveDesktopFile(dir, name, bytes) {
+  const url = `/__save_file?dir=${encodeURIComponent(dir)}&name=${encodeURIComponent(name)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: bytes,
+  });
+  if (!res.ok) throw new Error(`写入文件失败: ${name} (${res.status})`);
 }
 
 export async function runBatchExport({
@@ -168,17 +181,21 @@ export async function runBatchExport({
   exifMode = 'whitelist',
   preferFolder = false,
   destMode = null,
+  desktopDir = null,
+  cachedDirHandle = null,
   onProgress,
   abortSignal,
 }) {
   if (!photos.length) return { exported: 0, mode: 'none' };
   const effectiveDest = destMode || (preferFolder ? 'folder' : 'zip');
-  let dirHandle = null;
-  if (effectiveDest === 'folder' && typeof window.showDirectoryPicker === 'function') {
+  let dirHandle = cachedDirHandle || null;
+  const useDesktopDir = effectiveDest === 'desktop-folder' && !!desktopDir;
+
+  if (!useDesktopDir && effectiveDest === 'folder' && !dirHandle && typeof window.showDirectoryPicker === 'function') {
     try {
       dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
     } catch {
-      dirHandle = null; // Fallback cleanly to ZIP
+      dirHandle = null; // Fallback cleanly to direct file / ZIP download
     }
   }
 
@@ -236,7 +253,9 @@ export async function runBatchExport({
       }
 
       const outName = uniqueName(p.name, encoded.ext, usedNames);
-      if (dirHandle) {
+      if (useDesktopDir) {
+        await saveDesktopFile(desktopDir, outName, bytes);
+      } else if (dirHandle) {
         const fh = await dirHandle.getFileHandle(outName, { create: true });
         const wr = await fh.createWritable();
         await wr.write(bytes);
@@ -246,6 +265,9 @@ export async function runBatchExport({
         zipEntries.push({ name: outName, data: bytes });
       } else {
         zipEntries.push({ name: outName, data: bytes });
+        if (photos.length === 1) {
+          shareFiles.push(new File([bytes], outName, { type: encoded.mime }));
+        }
       }
 
       const wmLabel = wmRes.visible ? (wmRes.usedWhite ? '白' : '黑') : '无';
@@ -301,13 +323,23 @@ export async function runBatchExport({
     }
   }
 
-  // Write UTF-8 BOM manifest CSV
+  // Write UTF-8 BOM manifest CSV (or direct single-image download when exporting 1 photo)
   const csvBytes = new TextEncoder().encode('\uFEFF' + csvRows.join('\r\n'));
-  if (dirHandle) {
+  if (useDesktopDir) {
+    await saveDesktopFile(desktopDir, '导出清单.csv', csvBytes);
+    if (onProgress) onProgress(exported, photos.length, '完成');
+    return { exported, mode: 'desktop-folder', outDir: desktopDir, fallbackNotice };
+  } else if (dirHandle) {
     const cfh = await dirHandle.getFileHandle('导出清单.csv', { create: true });
     const cwr = await cfh.createWritable();
     await cwr.write(csvBytes);
     await cwr.close();
+    if (onProgress) onProgress(exported, photos.length, '完成');
+    return { exported, mode: 'folder', dirHandle, fallbackNotice };
+  } else if (zipEntries.length === 1 && shareFiles.length === 1 && partIdx === 1) {
+    triggerBlobDownload(shareFiles[0], shareFiles[0].name);
+    if (onProgress) onProgress(exported, photos.length, '完成');
+    return { exported, mode: 'file', fallbackNotice };
   } else if (zipEntries.length > 0) {
     zipEntries.push({ name: partIdx > 1 ? `导出清单_part${partIdx}.csv` : '导出清单.csv', data: csvBytes });
     const zipName = partIdx > 1
@@ -317,5 +349,5 @@ export async function runBatchExport({
   }
 
   if (onProgress) onProgress(exported, photos.length, '完成');
-  return { exported, mode: dirHandle ? 'folder' : (partIdx > 1 ? 'batch-zip' : 'zip'), fallbackNotice };
+  return { exported, mode: partIdx > 1 ? 'batch-zip' : 'zip', fallbackNotice };
 }

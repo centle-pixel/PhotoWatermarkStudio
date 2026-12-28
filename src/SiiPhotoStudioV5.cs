@@ -210,11 +210,17 @@ namespace SiiPhotoStudioM5
                     string reqLine = ReadAsciiLine(ns, 4096);
                     if (string.IsNullOrEmpty(reqLine)) return;
 
-                    // Drain request headers cleanly
+                    // Drain request headers cleanly & capture Content-Length
                     string h;
                     int headerCount = 0;
+                    long contentLength = 0;
                     while (headerCount < 128 && (h = ReadAsciiLine(ns, 8192)) != null && h.Length > 0)
                     {
+                        if (h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            long cl;
+                            if (long.TryParse(h.Substring(15).Trim(), out cl) && cl >= 0) contentLength = cl;
+                        }
                         headerCount++;
                     }
 
@@ -226,18 +232,44 @@ namespace SiiPhotoStudioM5
                     }
 
                     string method = parts[0].ToUpperInvariant();
-                    string target = parts[1];
-                    int qIdx = target.IndexOf('?');
-                    if (qIdx >= 0) target = target.Substring(0, qIdx);
+                    string rawTarget = parts[1];
+                    string target = rawTarget;
+                    string queryStr = "";
                     int hashIdx = target.IndexOf('#');
                     if (hashIdx >= 0) target = target.Substring(0, hashIdx);
+                    int qIdx = target.IndexOf('?');
+                    if (qIdx >= 0)
+                    {
+                        queryStr = target.Substring(qIdx + 1);
+                        target = target.Substring(0, qIdx);
+                    }
                     target = Uri.UnescapeDataString(target);
+                    Dictionary<string, string> query = ParseQuery(queryStr);
 
                     bool isHead = (method == "HEAD");
                     if (method != "GET" && method != "HEAD" && method != "POST")
                     {
                         WriteResponse(ns, 405, "Method Not Allowed", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Method Not Allowed"), "no-store", isHead);
                         return;
+                    }
+
+                    // Read POST body cleanly up to 100 MB
+                    byte[] reqBody = new byte[0];
+                    if (method == "POST" && contentLength > 0)
+                    {
+                        if (contentLength > 100L * 1024L * 1024L)
+                        {
+                            WriteResponse(ns, 413, "Payload Too Large", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("File too large"), "no-store", false);
+                            return;
+                        }
+                        reqBody = new byte[(int)contentLength];
+                        int offset = 0;
+                        while (offset < reqBody.Length)
+                        {
+                            int n = ns.Read(reqBody, offset, reqBody.Length - offset);
+                            if (n <= 0) break;
+                            offset += n;
+                        }
                     }
 
                     if (string.Equals(target, "/__ping", StringComparison.OrdinalIgnoreCase))
@@ -256,6 +288,68 @@ namespace SiiPhotoStudioM5
                         return;
                     }
 
+                    if (string.Equals(target, "/__desktop_info", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string defDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SII_LAB_成片");
+                        try { Directory.CreateDirectory(defDir); } catch { }
+                        string json = "{\"ok\":true,\"dir\":\"" + JsonEscape(defDir) + "\"}";
+                        WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), "no-store", isHead);
+                        return;
+                    }
+
+                    if (string.Equals(target, "/__pick_dir", StringComparison.OrdinalIgnoreCase) && method == "POST")
+                    {
+                        string initialDir = "";
+                        query.TryGetValue("dir", out initialDir);
+                        string chosen = PickFolderSta(initialDir);
+                        string json = !string.IsNullOrEmpty(chosen)
+                            ? "{\"ok\":true,\"dir\":\"" + JsonEscape(chosen) + "\"}"
+                            : "{\"ok\":false,\"cancelled\":true}";
+                        WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), "no-store", false);
+                        return;
+                    }
+
+                    if (string.Equals(target, "/__save_file", StringComparison.OrdinalIgnoreCase) && method == "POST")
+                    {
+                        string dir = "";
+                        string name = "";
+                        query.TryGetValue("dir", out dir);
+                        query.TryGetValue("name", out name);
+                        string safeName = string.IsNullOrEmpty(name) ? "" : Path.GetFileName(name);
+                        if (string.IsNullOrEmpty(dir) || !Path.IsPathRooted(dir) || string.IsNullOrEmpty(safeName))
+                        {
+                            WriteResponse(ns, 400, "Bad Request", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Invalid path\"}"), "no-store", false);
+                            return;
+                        }
+                        try
+                        {
+                            Directory.CreateDirectory(dir);
+                            string fullPath = Path.Combine(dir, safeName);
+                            File.WriteAllBytes(fullPath, reqBody);
+                            string json = "{\"ok\":true,\"path\":\"" + JsonEscape(fullPath) + "\"}";
+                            WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), "no-store", false);
+                        }
+                        catch (Exception ex)
+                        {
+                            string json = "{\"ok\":false,\"error\":\"" + JsonEscape(ex.Message) + "\"}";
+                            WriteResponse(ns, 500, "Internal Server Error", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), "no-store", false);
+                        }
+                        return;
+                    }
+
+                    if (string.Equals(target, "/__open_dir", StringComparison.OrdinalIgnoreCase) && method == "POST")
+                    {
+                        string dir = "";
+                        query.TryGetValue("dir", out dir);
+                        if (!string.IsNullOrEmpty(dir) && Path.IsPathRooted(dir))
+                        {
+                            try { Directory.CreateDirectory(dir); } catch { }
+                            try { Process.Start("explorer.exe", "\"" + dir + "\""); } catch { }
+                        }
+                        WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), "no-store", false);
+                        return;
+                    }
+
                     string key = target.TrimStart('/').Replace('\\', '/');
                     if (string.IsNullOrEmpty(key)) key = "index.html";
 
@@ -267,7 +361,7 @@ namespace SiiPhotoStudioM5
                     }
 
                     string mime = GetMimeType(key);
-                    string cacheControl = IsStaticMedia(key) ? "public, max-age=86400" : "no-cache";
+                    string cacheControl = IsStaticMedia(key) ? "public, max-age=86400" : "no-store, no-cache, must-revalidate";
                     WriteResponse(ns, 200, "OK", mime, data, cacheControl, isHead);
                 }
             }
@@ -276,6 +370,78 @@ namespace SiiPhotoStudioM5
             {
                 try { client.Close(); } catch { }
             }
+        }
+
+        private static Dictionary<string, string> ParseQuery(string q)
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(q)) return d;
+            string[] pairs = q.Split('&');
+            foreach (string pair in pairs)
+            {
+                if (string.IsNullOrEmpty(pair)) continue;
+                int eq = pair.IndexOf('=');
+                if (eq > 0)
+                {
+                    string k = Uri.UnescapeDataString(pair.Substring(0, eq).Replace('+', ' '));
+                    string v = Uri.UnescapeDataString(pair.Substring(eq + 1).Replace('+', ' '));
+                    d[k] = v;
+                }
+            }
+            return d;
+        }
+
+        private static string JsonEscape(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            StringBuilder sb = new StringBuilder(s.Length + 8);
+            foreach (char c in s)
+            {
+                if (c == '\\') sb.Append("\\\\");
+                else if (c == '"') sb.Append("\\\"");
+                else if (c == '\r') sb.Append("\\r");
+                else if (c == '\n') sb.Append("\\n");
+                else if (c == '\t') sb.Append("\\t");
+                else sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        private static string PickFolderSta(string initialDir)
+        {
+            string selected = null;
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+                    {
+                        dlg.Description = "选择成片导出文件夹";
+                        dlg.ShowNewFolderButton = true;
+                        if (!string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir))
+                        {
+                            dlg.SelectedPath = initialDir;
+                        }
+                        IntPtr owner = WinNative.FindAppWindow();
+                        DialogResult dr = owner != IntPtr.Zero ? dlg.ShowDialog(new Win32Owner(owner)) : dlg.ShowDialog();
+                        if (dr == DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedPath))
+                        {
+                            selected = dlg.SelectedPath;
+                        }
+                    }
+                }
+                catch { }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            t.Join();
+            return selected;
+        }
+
+        private sealed class Win32Owner : IWin32Window
+        {
+            public IntPtr Handle { get; private set; }
+            public Win32Owner(IntPtr hwnd) { Handle = hwnd; }
         }
 
         private static string ReadAsciiLine(NetworkStream ns, int maxLen)
@@ -478,7 +644,8 @@ namespace SiiPhotoStudioM5
                         new string[] { "/assets/watermarks/clean_wm_white.png", "200", "image/png" },
                         new string[] { "/assets/icons/apple-touch-icon.png", "200", "image/png" },
                         new string[] { "/assets/demo/auditorium.jpg", "200", "image/jpeg" },
-                        new string[] { "/__ping", "204", "text/plain" }
+                        new string[] { "/__ping", "204", "text/plain" },
+                        new string[] { "/__desktop_info", "200", "application/json" }
                     };
 
                     foreach (string[] chk in checks)
@@ -550,7 +717,7 @@ namespace SiiPhotoStudioM5
                     using (EmbeddedServer srv = new EmbeddedServer())
                     {
                         srv.Start(true);
-                        string url = string.Format("http://127.0.0.1:{0}/?desktop=1", srv.Port);
+                        string url = string.Format("http://127.0.0.1:{0}/?desktop=1&boot={1}", srv.Port, DateTime.UtcNow.Ticks);
                         Process browserProc = LaunchBrowserApp(url);
 
                         DateTime startUtc = DateTime.UtcNow;

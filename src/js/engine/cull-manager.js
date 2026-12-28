@@ -192,10 +192,14 @@ export async function analyzePhotos(photos, onProgress, abortSignal) {
         if (res.thumbBlob) {
           if (p.thumbSrc?.startsWith('blob:')) URL.revokeObjectURL(p.thumbSrc);
           p.thumbSrc = URL.createObjectURL(res.thumbBlob);
+        } else if (!p.thumbSrc && p.src) {
+          p.thumbSrc = p.src;
         }
         if (!p.naturalWidth) p.naturalWidth = res.width;
         if (!p.naturalHeight) p.naturalHeight = res.height;
-      } catch {}
+      } catch {
+        if (!p.thumbSrc && p.src) p.thumbSrc = p.src;
+      }
       done++;
       if (onProgress && !abortSignal?.aborted) onProgress(done, total, p, idx, (performance.now() - t0) / 1000);
       // Brief yield so UI events stay crisp on huge rolls

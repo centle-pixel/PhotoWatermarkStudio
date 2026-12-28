@@ -51,13 +51,16 @@ let loupeMode = false;
 let cropMode = false;
 let exportAbort = null;
 let proxyAbort = null;
-let activeExportScope = 'pick';
+let activeExportScope = 'ok';
 let activeExportFmt = 'jpeg';
-let activeExportDest = 'zip';
+let activeExportDest = 'folder';
 let activeExportExif = 'whitelist';
 let activeSizeVal = '0';
 let activeCapVal = '0';
 let preferredGpuMode = 'high-performance';
+const isDesktopExe = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('desktop') === '1';
+let desktopOutDir = '';
+let cachedBrowserDirHandle = null;
 
 // Viewport zoom/pan state
 let viewZoom = 1;
@@ -102,6 +105,7 @@ function savePrefs() {
         exif: activeExportExif,
         size: activeSizeVal,
         cap: activeCapVal,
+        desktopDir: desktopOutDir,
       },
     };
     localStorage.setItem(PREFS_KEY, JSON.stringify(data));
@@ -153,6 +157,7 @@ function loadPrefs() {
       if (p.export.exif) activeExportExif = p.export.exif;
       if (p.export.size) activeSizeVal = p.export.size;
       if (p.export.cap) activeCapVal = p.export.cap;
+      if (p.export.desktopDir) desktopOutDir = p.export.desktopDir;
       document.querySelectorAll('#expScopeGroup .curve-ch-btn').forEach((x) => x.classList.toggle('active', x.dataset.val === activeExportScope));
       document.querySelectorAll('#fmtBar .seg-btn').forEach((x) => x.classList.toggle('active', x.dataset.fmt === activeExportFmt));
       document.querySelectorAll('#destBar .seg-btn').forEach((x) => x.classList.toggle('active', x.dataset.dest === activeExportDest));
@@ -745,7 +750,7 @@ function renderFilmstrip() {
     const d = document.createElement('div');
     d.dataset.pid = p.id;
     const isOv = state.overrides.has(p.id);
-    const thumbUrl = p.thumbSrc || (p.file ? '' : p.src);
+    const thumbUrl = p.thumbSrc || (state.photos.length <= 24 || !p.file ? p.src : '');
     d.className = `thumb-item ${thumbUrl ? '' : 'thumb-loading'} ${p._idx === state.activeIdx ? 'active' : ''} ${p.status === 'pick' ? 'picked' : ''} ${p.status === 'reject' ? 'rejected' : ''} ${isOv ? 'overridden' : ''}`;
     d.innerHTML = `
       <img ${thumbUrl ? `src="${thumbUrl}"` : ''} alt="${p.name}" loading="lazy" decoding="async">
@@ -791,9 +796,10 @@ function renderFilmstrip() {
 function updateFilmstripThumb(p) {
   const el = $('filmstrip').querySelector(`[data-pid="${p.id}"]`);
   if (!el) return;
-  if (p.thumbSrc) {
+  const src = p.thumbSrc || p.src;
+  if (src) {
     const img = el.querySelector('img');
-    if (img && img.src !== p.thumbSrc) img.src = p.thumbSrc;
+    if (img && img.src !== src) img.src = src;
     el.classList.remove('thumb-loading');
   }
   if (p.sharp != null) {
@@ -1110,9 +1116,19 @@ function bindEvents() {
     showToast(isLight ? '已切换至银铬日间机身' : '已切换至黑漆暗房机身');
   };
 
-  // Accordions
+  // Accordions (auto-show draggable crop box when expanding CROP section)
   document.querySelectorAll('.sec-head.collapsible').forEach((h) => {
-    h.onclick = () => $(h.dataset.sec)?.classList.toggle('collapsed');
+    h.onclick = () => {
+      const sec = $(h.dataset.sec);
+      if (!sec) return;
+      const willOpen = sec.classList.contains('collapsed');
+      sec.classList.toggle('collapsed');
+      if (h.dataset.sec === 'sec-crop' && willOpen && state.photos.length) {
+        cropMode = true;
+        updateCropOverlay();
+        showToast('已开启裁剪框：拖动四角、四边或直接在图内拉框');
+      }
+    };
   });
 
   // Import buttons
@@ -1747,6 +1763,7 @@ function bindEvents() {
   let cropDrag = null;
   cropOv.addEventListener('pointerdown', (e) => {
     if (!cropMode || !state.photos.length) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const pc = $('previewCanvas');
     const boxRect = pc.getBoundingClientRect();
     if (!boxRect.width || !boxRect.height) return;
@@ -1776,7 +1793,6 @@ function bindEvents() {
       ay,
       r0,
     };
-    try { cropOv.setPointerCapture(e.pointerId); } catch {}
   });
   window.addEventListener('pointermove', (e) => {
     if (!cropDrag) return;
@@ -1885,6 +1901,24 @@ function bindEvents() {
   window.addEventListener('pointerup', endCropDrag);
   window.addEventListener('pointercancel', endCropDrag);
 
+  $('btnPickOutDir').onclick = async () => {
+    if (!isDesktopExe) return;
+    try {
+      const res = await fetch(`/__pick_dir?dir=${encodeURIComponent(desktopOutDir || '')}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.ok && data.dir) {
+        desktopOutDir = data.dir;
+        $('txtOutDir').value = desktopOutDir;
+        savePrefs();
+        showToast(`导出目录已设为：${desktopOutDir}`);
+      }
+    } catch {}
+  };
+  $('btnOpenOutDir').onclick = async () => {
+    if (!isDesktopExe) return;
+    await fetch(`/__open_dir?dir=${encodeURIComponent(desktopOutDir || '')}`, { method: 'POST' }).catch(() => {});
+  };
+
   $('btnCancel').onclick = () => { exportAbort?.abort(); $('btnCancel').disabled = true; };
   async function executeExport(destOverride = null) {
     const targets = activeExportScope === 'pick'
@@ -1902,7 +1936,8 @@ function bindEvents() {
 
     const maxEdge = activeSizeVal === 'custom' ? (+$('txtCustomPx').value || 0) : (+activeSizeVal || 0);
     const maxKB = activeCapVal === 'custom' ? Math.round((+$('txtCustomMB').value || 0) * 1024) : (+activeCapVal || 0);
-    const destMode = destOverride || activeExportDest;
+    const rawDest = destOverride || activeExportDest;
+    const destMode = (isDesktopExe && rawDest === 'folder' && desktopOutDir) ? 'desktop-folder' : rawDest;
 
     try {
       const res = await runBatchExport({
@@ -1922,6 +1957,8 @@ function bindEvents() {
         exifMode: activeExportExif,
         preferFolder: destMode === 'folder',
         destMode,
+        desktopDir: desktopOutDir,
+        cachedDirHandle: cachedBrowserDirHandle,
         abortSignal: exportAbort.signal,
         onProgress: (done, total, name) => {
           const pct = Math.round((done / Math.max(1, total)) * 100);
@@ -1929,13 +1966,25 @@ function bindEvents() {
           setStatus(`导出中 (${done}/${total}) · ${name}`);
         },
       });
+      if (res.dirHandle) cachedBrowserDirHandle = res.dirHandle;
       if (res.mode === 'share-cancelled') {
         setStatus('READY · 已取消系统分享');
         showToast('已取消分享保存');
       } else {
-        const modeLbl = res.mode === 'folder' ? '直写文件夹' : res.mode === 'share' ? '直存相册' : res.mode === 'batch-zip' ? '分批 ZIP' : 'ZIP 打包';
-        setStatus(`DONE · 已导出 ${res.exported} 张 (${modeLbl}${res.mode === 'share' ? '' : ' + 导出清单.csv'})${res.fallbackNotice ? ` · ${res.fallbackNotice}` : ''}`);
+        const modeLbl = res.mode === 'desktop-folder'
+          ? `已直存至 ${res.outDir}`
+          : res.mode === 'folder'
+            ? '直写文件夹'
+            : res.mode === 'file'
+              ? '直出单张图片'
+              : res.mode === 'share'
+                ? '直存相册'
+                : res.mode === 'batch-zip'
+                  ? '分批 ZIP'
+                  : 'ZIP 打包';
+        setStatus(`DONE · 已导出 ${res.exported} 张 · ${modeLbl}${res.fallbackNotice ? ` · ${res.fallbackNotice}` : ''}`);
         showToast(res.fallbackNotice ? `已导出 ${res.exported} 张（${res.fallbackNotice}）` : `已导出 ${res.exported} 张（${modeLbl}）`);
+        if (res.mode === 'desktop-folder') $('btnOpenOutDir').classList.add('btn-primary');
       }
     } catch (err) {
       setStatus(`ERROR · 导出中断: ${err?.message || err}`);
@@ -2015,18 +2064,32 @@ async function init() {
     triggerExport: (destMode) => window.__siiExecuteExport?.(destMode),
   });
 
-  // Desktop launcher heartbeat (active only when launched via SiiPhotoStudio .exe)
-  if (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('desktop') === '1') {
+  // Desktop launcher heartbeat & native export folder (active only when launched via SiiPhotoStudio .exe)
+  if (isDesktopExe) {
+    // CRITICAL: disable Service Worker inside desktop .exe so rebuilt EXE assets ALWAYS take effect immediately!
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
+    }
+    if ('caches' in window) {
+      caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
+    }
+    fetch('/__desktop_info', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((info) => {
+        if (!desktopOutDir && info?.dir) desktopOutDir = info.dir;
+        $('txtOutDir').value = desktopOutDir;
+        $('rowDesktopDir').classList.remove('hidden-row');
+        $('btnOpenOutDir').style.display = 'inline-flex';
+      })
+      .catch(() => {});
     const ping = () => fetch('/__ping', { cache: 'no-store' }).catch(() => {});
     ping();
     setInterval(ping, 3000);
     window.addEventListener('pagehide', () => {
       try { navigator.sendBeacon('/__bye'); } catch {}
     });
-  }
-
-  // Register offline PWA service worker cleanly
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  } else if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    // Register offline PWA service worker for browser / mobile deployments only
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
