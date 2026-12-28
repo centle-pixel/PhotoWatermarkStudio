@@ -197,6 +197,7 @@ function updateCropOverlay() {
   $('btnCrop').classList.toggle('active', cropMode);
   if (!shouldShow || !pc.width || !pc.height) return;
   const rect = computeCropRect(pc.width, pc.height, ratio, tone.cropRect);
+  ov.classList.toggle('full-frame', rect.w >= 0.995 && rect.h >= 0.995);
   const top = (rect.y * 100).toFixed(2);
   const left = (rect.x * 100).toFixed(2);
   const bottom = ((1 - rect.y - rect.h) * 100).toFixed(2);
@@ -1741,7 +1742,7 @@ function bindEvents() {
     };
   });
 
-  // Interactive 8-handle crop box dragging (free & locked aspect ratio)
+  // Interactive 8-handle crop box dragging (free, locked aspect ratio & drag-to-draw on full frame)
   const cropOv = $('cropOverlay');
   let cropDrag = null;
   cropOv.addEventListener('pointerdown', (e) => {
@@ -1751,25 +1752,34 @@ function bindEvents() {
     if (!boxRect.width || !boxRect.height) return;
     e.stopPropagation();
     e.preventDefault();
-    const handle = e.target.closest('.crop-handle')?.dataset.h || 'move';
+    let handle = e.target.closest('.crop-handle')?.dataset.h || 'move';
     const tone = getActiveTone(state);
     const r0 = computeCropRect(pc.width, pc.height, tone.cropRatio, tone.cropRect);
+    const ax = Math.max(0, Math.min(1, (e.clientX - boxRect.left) / boxRect.width));
+    const ay = Math.max(0, Math.min(1, (e.clientY - boxRect.top) / boxRect.height));
+    // Dragging inside a full uncropped frame draws a new crop box immediately instead of dead-clamping move!
+    if (handle === 'move' && r0.w >= 0.995 && r0.h >= 0.995) {
+      handle = 'draw';
+    }
     cropDrag = {
       handle,
       startX: e.clientX,
       startY: e.clientY,
+      boxLeft: boxRect.left,
+      boxTop: boxRect.top,
       boxW: boxRect.width,
       boxH: boxRect.height,
       imgW: pc.width,
       imgH: pc.height,
       ratio: tone.cropRatio || 'free',
+      ax,
+      ay,
       r0,
     };
-    cropOv.setPointerCapture(e.pointerId);
+    try { cropOv.setPointerCapture(e.pointerId); } catch {}
   });
-  cropOv.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e) => {
     if (!cropDrag) return;
-    e.stopPropagation();
     const dx = (e.clientX - cropDrag.startX) / cropDrag.boxW;
     const dy = (e.clientY - cropDrag.startY) / cropDrag.boxH;
     const r0 = cropDrag.r0;
@@ -1778,7 +1788,37 @@ function bindEvents() {
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
     let x = r0.x, y = r0.y, w = r0.w, ht = r0.h;
-    if (h === 'move') {
+    if (h === 'draw') {
+      const cx = clamp((e.clientX - cropDrag.boxLeft) / cropDrag.boxW, 0, 1);
+      const cy = clamp((e.clientY - cropDrag.boxTop) / cropDrag.boxH, 0, 1);
+      if (Math.hypot(cx - cropDrag.ax, cy - cropDrag.ay) < 0.015) return;
+      if (cropDrag.ratio === 'free') {
+        const l = Math.min(cropDrag.ax, cx);
+        const r = Math.max(cropDrag.ax, cx);
+        const t = Math.min(cropDrag.ay, cy);
+        const b = Math.max(cropDrag.ay, cy);
+        w = clamp(r - l, MIN, 1);
+        ht = clamp(b - t, MIN, 1);
+        x = clamp(l, 0, 1 - w);
+        y = clamp(t, 0, 1 - ht);
+      } else {
+        const [rw, rh] = cropDrag.ratio.split(':').map(Number);
+        const normA = (rw / rh) / Math.max(0.1, cropDrag.imgW / Math.max(1, cropDrag.imgH));
+        const sx = cx >= cropDrag.ax ? 1 : -1;
+        const sy = cy >= cropDrag.ay ? 1 : -1;
+        const maxW = sx > 0 ? 1 - cropDrag.ax : cropDrag.ax;
+        const maxH = sy > 0 ? 1 - cropDrag.ay : cropDrag.ay;
+        let nw = Math.abs(cx - cropDrag.ax);
+        let nh = Math.abs(cy - cropDrag.ay);
+        if (nw / Math.max(0.001, nh) > normA) nh = nw / normA; else nw = nh * normA;
+        const effMaxW = Math.min(maxW, maxH * normA);
+        nw = clamp(nw, Math.min(MIN, effMaxW), effMaxW);
+        nh = nw / normA;
+        w = nw; ht = nh;
+        x = sx > 0 ? cropDrag.ax : cropDrag.ax - nw;
+        y = sy > 0 ? cropDrag.ay : cropDrag.ay - nh;
+      }
+    } else if (h === 'move') {
       x = clamp(r0.x + dx, 0, 1 - r0.w);
       y = clamp(r0.y + dy, 0, 1 - r0.h);
     } else if (cropDrag.ratio === 'free') {
@@ -1842,8 +1882,8 @@ function bindEvents() {
     cropDrag = null;
     pushUndoLater();
   };
-  cropOv.addEventListener('pointerup', endCropDrag);
-  cropOv.addEventListener('pointercancel', endCropDrag);
+  window.addEventListener('pointerup', endCropDrag);
+  window.addEventListener('pointercancel', endCropDrag);
 
   $('btnCancel').onclick = () => { exportAbort?.abort(); $('btnCancel').disabled = true; };
   async function executeExport(destOverride = null) {

@@ -876,6 +876,7 @@ html.light .preview-frame {
   touch-action: none;
 }
 .crop-overlay.show { display: block; pointer-events: auto; cursor: move; }
+.crop-overlay.show.full-frame { cursor: crosshair; }
 .crop-overlay.handles-hidden { pointer-events: none; border-color: rgba(226,155,75,0.55); box-shadow: 0 0 0 9999px rgba(0,0,0,0.68); }
 .crop-overlay.handles-hidden .crop-handle,
 .crop-overlay.handles-hidden .crop-grid,
@@ -888,7 +889,7 @@ html.light .preview-frame {
 }
 .crop-handle {
   position: absolute;
-  z-index: 9;
+  z-index: 10;
   touch-action: none;
 }
 .crop-handle::after {
@@ -896,23 +897,27 @@ html.light .preview-frame {
   position: absolute;
   pointer-events: none;
 }
-.ch-nw, .ch-ne, .ch-sw, .ch-se { width: 22px; height: 22px; }
-.ch-nw { top: -3px; left: -3px; cursor: nwse-resize; }
-.ch-nw::after { top: 2px; left: 2px; width: 14px; height: 14px; border-top: 3px solid #f4be75; border-left: 3px solid #f4be75; }
-.ch-ne { top: -3px; right: -3px; cursor: nesw-resize; }
-.ch-ne::after { top: 2px; right: 2px; width: 14px; height: 14px; border-top: 3px solid #f4be75; border-right: 3px solid #f4be75; }
-.ch-sw { bottom: -3px; left: -3px; cursor: nesw-resize; }
-.ch-sw::after { bottom: 2px; left: 2px; width: 14px; height: 14px; border-bottom: 3px solid #f4be75; border-left: 3px solid #f4be75; }
-.ch-se { bottom: -3px; right: -3px; cursor: nwse-resize; }
-.ch-se::after { bottom: 2px; right: 2px; width: 14px; height: 14px; border-bottom: 3px solid #f4be75; border-right: 3px solid #f4be75; }
-.ch-n, .ch-s { left: 50%; transform: translateX(-50%); width: 32px; height: 16px; cursor: ns-resize; }
-.ch-n { top: -8px; }
-.ch-s { bottom: -8px; }
-.ch-n::after, .ch-s::after { top: 6px; left: 5px; right: 5px; height: 4px; border-radius: 2px; background: #f4be75; box-shadow: 0 1px 4px rgba(0,0,0,0.65); }
-.ch-w, .ch-e { top: 50%; transform: translateY(-50%); width: 16px; height: 32px; cursor: ew-resize; }
-.ch-w { left: -8px; }
-.ch-e { right: -8px; }
-.ch-w::after, .ch-e::after { left: 6px; top: 5px; bottom: 5px; width: 4px; border-radius: 2px; background: #f4be75; box-shadow: 0 1px 4px rgba(0,0,0,0.65); }
+.ch-nw, .ch-ne, .ch-sw, .ch-se { width: 28px; height: 28px; z-index: 12; }
+.ch-nw { top: 0; left: 0; cursor: nwse-resize; }
+.ch-nw::after { top: 2px; left: 2px; width: 18px; height: 18px; border-top: 3.5px solid #f4be75; border-left: 3.5px solid #f4be75; filter: drop-shadow(0 0 2px rgba(0,0,0,0.85)); }
+.ch-ne { top: 0; right: 0; cursor: nesw-resize; }
+.ch-ne::after { top: 2px; right: 2px; width: 18px; height: 18px; border-top: 3.5px solid #f4be75; border-right: 3.5px solid #f4be75; filter: drop-shadow(0 0 2px rgba(0,0,0,0.85)); }
+.ch-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.ch-sw::after { bottom: 2px; left: 2px; width: 18px; height: 18px; border-bottom: 3.5px solid #f4be75; border-left: 3.5px solid #f4be75; filter: drop-shadow(0 0 2px rgba(0,0,0,0.85)); }
+.ch-se { bottom: 0; right: 0; cursor: nwse-resize; }
+.ch-se::after { bottom: 2px; right: 2px; width: 18px; height: 18px; border-bottom: 3.5px solid #f4be75; border-right: 3.5px solid #f4be75; filter: drop-shadow(0 0 2px rgba(0,0,0,0.85)); }
+.ch-n, .ch-s { left: 28px; right: 28px; height: 18px; width: auto; transform: none; cursor: ns-resize; }
+.ch-n { top: 0; }
+.ch-s { bottom: 0; }
+.ch-n::after, .ch-s::after { left: 50%; transform: translateX(-50%); width: 38px; height: 4px; border-radius: 2px; background: #f4be75; border: 1px solid rgba(0,0,0,0.55); box-shadow: 0 1px 4px rgba(0,0,0,0.65); }
+.ch-n::after { top: 2px; }
+.ch-s::after { bottom: 2px; }
+.ch-w, .ch-e { top: 28px; bottom: 28px; width: 18px; height: auto; transform: none; cursor: ew-resize; }
+.ch-w { left: 0; }
+.ch-e { right: 0; }
+.ch-w::after, .ch-e::after { top: 50%; transform: translateY(-50%); width: 4px; height: 38px; border-radius: 2px; background: #f4be75; border: 1px solid rgba(0,0,0,0.55); box-shadow: 0 1px 4px rgba(0,0,0,0.65); }
+.ch-w::after { left: 2px; }
+.ch-e::after { right: 2px; }
 .crop-dim-badge {
   position: absolute; top: 8px; left: 8px;
   background: rgba(15,17,15,0.84);
