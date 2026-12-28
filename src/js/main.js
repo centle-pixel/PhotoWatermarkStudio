@@ -1890,7 +1890,7 @@ function bindEvents() {
       w = nw; ht = nh;
     }
 
-    getActiveTone(state).cropRect = { x, y, w, h };
+    getActiveTone(state).cropRect = { x, y, w, h: ht };
     updateCropOverlay();
   });
   const endCropDrag = () => {
