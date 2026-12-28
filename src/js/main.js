@@ -180,20 +180,37 @@ function applyViewportTransform() {
   }
 }
 
+function hasActiveCrop(tone) {
+  const r = tone?.cropRect;
+  return !!(r && (r.x > 0.001 || r.y > 0.001 || r.w < 0.999 || r.h < 0.999));
+}
+
 function updateCropOverlay() {
   const ov = $('cropOverlay');
   const pc = $('previewCanvas');
-  const ratio = getActiveTone(state).cropRatio || 'free';
-  const shouldShow = cropMode || ratio !== 'free';
+  const tone = getActiveTone(state);
+  const ratio = tone.cropRatio || 'free';
+  const active = hasActiveCrop(tone) || ratio !== 'free';
+  const shouldShow = cropMode || active;
   ov.classList.toggle('show', shouldShow);
-  $('btnCrop').classList.toggle('active', shouldShow);
+  ov.classList.toggle('handles-hidden', !cropMode && active);
+  $('btnCrop').classList.toggle('active', cropMode);
   if (!shouldShow || !pc.width || !pc.height) return;
-  const rect = computeCropRect(pc.width, pc.height, ratio);
+  const rect = computeCropRect(pc.width, pc.height, ratio, tone.cropRect);
   const top = (rect.y * 100).toFixed(2);
   const left = (rect.x * 100).toFixed(2);
   const bottom = ((1 - rect.y - rect.h) * 100).toFixed(2);
   const right = ((1 - rect.x - rect.w) * 100).toFixed(2);
   ov.style.inset = `${top}% ${right}% ${bottom}% ${left}%`;
+  const badge = $('cropDimBadge');
+  if (badge) {
+    const p = state.photos[state.activeIdx];
+    const natW = p?.naturalWidth || pc.width;
+    const natH = p?.naturalHeight || pc.height;
+    const cw = Math.round(natW * rect.w);
+    const ch = Math.round(natH * rect.h);
+    badge.textContent = `${cw} × ${ch} · ${ratio === 'free' ? '自由' : ratio}`;
+  }
 }
 
 function clearOrigLoupeBitmap() {
@@ -1182,7 +1199,8 @@ function bindEvents() {
 
   $('btnResetAll').onclick = () => {
     const t = getActiveTone(state);
-    Object.assign(t, BUILTIN_RECIPES[0].tone, { angle: 0 });
+    Object.assign(t, BUILTIN_RECIPES[0].tone, { angle: 0, cropRatio: 'free', cropRect: null });
+    cropMode = false;
     const c = getActiveCurves(state);
     Object.assign(c, createIdentityCurves());
     curvesDirty = true;
@@ -1199,6 +1217,16 @@ function bindEvents() {
   $('btnUndo').onclick = () => { if (undoHistory(state)) { curvesDirty = true; wmDirty = true; syncAllDials(); drawCurveCanvas(); renderCurrent(); showToast('已撤销'); } };
   $('btnRedo').onclick = () => { if (redoHistory(state)) { curvesDirty = true; wmDirty = true; syncAllDials(); drawCurveCanvas(); renderCurrent(); showToast('已重做'); } };
   $('btnResetAngle').onclick = () => { getActiveTone(state).angle = 0; syncAllDials(); renderCurrent(); };
+  $('btnResetCrop').onclick = () => {
+    const t = getActiveTone(state);
+    t.cropRect = null;
+    t.cropRatio = 'free';
+    cropMode = false;
+    syncAllDials();
+    updateCropOverlay();
+    pushUndoLater();
+    showToast('已重置裁剪范围');
+  };
 
   // Curve editor
   $('btnToggleCurve').onclick = (e) => {
@@ -1518,9 +1546,12 @@ function bindEvents() {
   $('btnOrig').onclick = (e) => { origMode = !origMode; e.currentTarget.classList.toggle('active', origMode); renderCurrent(true); };
   $('btnCrop').onclick = () => {
     cropMode = !cropMode;
-    if (!cropMode) getActiveTone(state).cropRatio = 'free';
     syncAllDials();
     updateCropOverlay();
+    if (cropMode && state.photos.length) {
+      const ratio = getActiveTone(state).cropRatio || 'free';
+      showToast(ratio === 'free' ? '自由裁剪已开启：拖动四角或四边调整范围' : `拖动四角缩放 ${ratio} 裁切框，拖动框内平移构图`);
+    }
   };
   $('btnLoupe').onclick = async (e) => {
     loupeMode = !loupeMode;
@@ -1563,7 +1594,7 @@ function bindEvents() {
     applyViewportTransform();
   });
   pf.addEventListener('pointerdown', (e) => {
-    if (viewZoom <= 1.01 || e.target.closest('#splitLine')) return;
+    if (viewZoom <= 1.01 || e.target.closest('#splitLine') || e.target.closest('#cropOverlay')) return;
     isPanning = true;
     panStartX = e.clientX; panStartY = e.clientY;
     panOriginX = panX; panOriginY = panY;
@@ -1693,14 +1724,126 @@ function bindEvents() {
   document.querySelectorAll('#cropRatioGroup .curve-ch-btn').forEach((b) => {
     b.onclick = () => {
       const ratio = b.dataset.ratio;
-      getActiveTone(state).cropRatio = ratio;
-      cropMode = ratio !== 'free';
+      const tone = getActiveTone(state);
+      const pc = $('previewCanvas');
+      tone.cropRatio = ratio;
+      cropMode = true;
+      if (ratio === 'free') {
+        if (!tone.cropRect) tone.cropRect = { x: 0, y: 0, w: 1, h: 1 };
+        showToast('自由裁剪已开启：拖动四角或四边调整范围');
+      } else {
+        tone.cropRect = computeCropRect(pc.width || 1600, pc.height || 1000, ratio, null);
+        showToast(`已设定裁剪比例 ${ratio}（可拖动四角缩放或移动构图）`);
+      }
       syncAllDials();
       updateCropOverlay();
       pushUndoLater();
-      if (ratio !== 'free') showToast(`已设定裁剪比例 ${ratio}（导出时自动裁切）`);
     };
   });
+
+  // Interactive 8-handle crop box dragging (free & locked aspect ratio)
+  const cropOv = $('cropOverlay');
+  let cropDrag = null;
+  cropOv.addEventListener('pointerdown', (e) => {
+    if (!cropMode || !state.photos.length) return;
+    const pc = $('previewCanvas');
+    const boxRect = pc.getBoundingClientRect();
+    if (!boxRect.width || !boxRect.height) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const handle = e.target.closest('.crop-handle')?.dataset.h || 'move';
+    const tone = getActiveTone(state);
+    const r0 = computeCropRect(pc.width, pc.height, tone.cropRatio, tone.cropRect);
+    cropDrag = {
+      handle,
+      startX: e.clientX,
+      startY: e.clientY,
+      boxW: boxRect.width,
+      boxH: boxRect.height,
+      imgW: pc.width,
+      imgH: pc.height,
+      ratio: tone.cropRatio || 'free',
+      r0,
+    };
+    cropOv.setPointerCapture(e.pointerId);
+  });
+  cropOv.addEventListener('pointermove', (e) => {
+    if (!cropDrag) return;
+    e.stopPropagation();
+    const dx = (e.clientX - cropDrag.startX) / cropDrag.boxW;
+    const dy = (e.clientY - cropDrag.startY) / cropDrag.boxH;
+    const r0 = cropDrag.r0;
+    const h = cropDrag.handle;
+    const MIN = 0.08;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    let x = r0.x, y = r0.y, w = r0.w, ht = r0.h;
+    if (h === 'move') {
+      x = clamp(r0.x + dx, 0, 1 - r0.w);
+      y = clamp(r0.y + dy, 0, 1 - r0.h);
+    } else if (cropDrag.ratio === 'free') {
+      let left = r0.x, right = r0.x + r0.w, top = r0.y, bottom = r0.y + r0.h;
+      if (h.includes('w')) left = clamp(r0.x + dx, 0, right - MIN);
+      if (h.includes('e')) right = clamp(r0.x + r0.w + dx, left + MIN, 1);
+      if (h.includes('n')) top = clamp(r0.y + dy, 0, bottom - MIN);
+      if (h.includes('s')) bottom = clamp(r0.y + r0.h + dy, top + MIN, 1);
+      x = left; y = top; w = right - left; ht = bottom - top;
+    } else {
+      // Locked aspect ratio resizing: w / h = (rw / rh) / (imgW / imgH) in normalized [0,1] coords
+      const [rw, rh] = cropDrag.ratio.split(':').map(Number);
+      const normA = (rw / rh) / Math.max(0.1, cropDrag.imgW / Math.max(1, cropDrag.imgH));
+      const maxHFromW = (maxW) => maxW / normA;
+      const anchorL = h.includes('e') || (!h.includes('w'));
+      const anchorT = h.includes('s') || (!h.includes('n'));
+
+      let nw = r0.w, nh = r0.h;
+      if (h === 'w' || h === 'e') {
+        nw = h === 'e' ? r0.w + dx : r0.w - dx;
+        nh = nw / normA;
+      } else if (h === 'n' || h === 's') {
+        nh = h === 's' ? r0.h + dy : r0.h - dy;
+        nw = nh * normA;
+      } else {
+        const candW = h.includes('e') ? r0.w + dx : r0.w - dx;
+        const candH = h.includes('s') ? r0.h + dy : r0.h - dy;
+        if (Math.abs(candW - r0.w) >= Math.abs(candH * normA - r0.w)) {
+          nw = candW; nh = nw / normA;
+        } else {
+          nh = candH; nw = nh * normA;
+        }
+      }
+
+      const maxW = (h === 'n' || h === 's') ? Math.min(1, r0.w + 2 * Math.min(r0.x, 1 - r0.x - r0.w)) : (anchorL ? (1 - r0.x) : (r0.x + r0.w));
+      const maxH = (h === 'w' || h === 'e') ? Math.min(1, r0.h + 2 * Math.min(r0.y, 1 - r0.y - r0.h)) : (anchorT ? (1 - r0.y) : (r0.y + r0.h));
+      const minW = Math.max(MIN, MIN * normA);
+      const effMaxW = Math.min(maxW, maxH * normA);
+      nw = clamp(nw, Math.min(minW, effMaxW), effMaxW);
+      nh = Math.min(maxH, maxHFromW(nw));
+      nw = nh * normA;
+
+      if (h === 'n' || h === 's') {
+        x = clamp(r0.x + (r0.w - nw) * 0.5, 0, 1 - nw);
+        y = h === 's' ? r0.y : r0.y + r0.h - nh;
+      } else if (h === 'w' || h === 'e') {
+        x = h === 'e' ? r0.x : r0.x + r0.w - nw;
+        y = clamp(r0.y + (r0.h - nh) * 0.5, 0, 1 - nh);
+      } else {
+        x = anchorL ? r0.x : r0.x + r0.w - nw;
+        y = anchorT ? r0.y : r0.y + r0.h - nh;
+      }
+      w = nw; ht = nh;
+    }
+
+    getActiveTone(state).cropRect = { x, y, w, h };
+    updateCropOverlay();
+  });
+  const endCropDrag = () => {
+    if (!cropDrag) return;
+    cropDrag = null;
+    pushUndoLater();
+  };
+  cropOv.addEventListener('pointerup', endCropDrag);
+  cropOv.addEventListener('pointercancel', endCropDrag);
 
   $('btnCancel').onclick = () => { exportAbort?.abort(); $('btnCancel').disabled = true; };
   async function executeExport(destOverride = null) {

@@ -360,7 +360,7 @@ export function initMobileController(api) {
       const t = getActiveTone(state);
       panel.innerHTML = `
         <div class="mob-grabber"></div>
-        <div class="mob-sheet-head"><span>裁剪与水平拉直</span><button class="mob-chip" id="mobCropReset">归正</button></div>
+        <div class="mob-sheet-head"><span>裁剪与水平拉直</span><div style="display:flex;gap:5px;"><button class="mob-chip" id="mobCropReset">归正</button><button class="mob-chip" id="mobCropClear">重置裁剪</button></div></div>
         <div class="mob-chips">
           ${['free', '16:9', '4:3', '3:2', '1:1'].map((r) =>
             `<button class="mob-chip ${(t.cropRatio || 'free') === r ? 'active' : ''}" data-ratio="${r}">${r === 'free' ? '自由' : r}</button>`
@@ -376,7 +376,11 @@ export function initMobileController(api) {
       panel.querySelectorAll('[data-ratio]').forEach((b) => {
         b.onclick = () => {
           document.querySelector(`#cropRatioGroup [data-ratio="${b.dataset.ratio}"]`)?.click();
-          openSheet('crop');
+          if (b.dataset.ratio === 'free') {
+            closeSheet();
+          } else {
+            openSheet('crop');
+          }
         };
       });
       $('mobSlAngle').oninput = (e) => {
@@ -389,6 +393,10 @@ export function initMobileController(api) {
         getActiveTone(state).angle = 0;
         api.syncAllDials();
         api.renderCurrent(true);
+        openSheet('crop');
+      };
+      $('mobCropClear').onclick = () => {
+        $('btnResetCrop').click();
         openSheet('crop');
       };
       $('mobCropDone').onclick = closeSheet;
@@ -604,7 +612,7 @@ export function initMobileController(api) {
 
   vp.addEventListener('pointerdown', (e) => {
     if (!isNarrow()) return;
-    if (e.target.closest('#mobParamMenu') || e.target.closest('#splitLine') || e.target.closest('#viewfinder')) return;
+    if (e.target.closest('#mobParamMenu') || e.target.closest('#splitLine') || e.target.closest('#cropOverlay') || e.target.closest('#viewfinder')) return;
     if (!api.getState().photos.length) return;
     if (!toolMode) {
       // Browse mode swipe tracking

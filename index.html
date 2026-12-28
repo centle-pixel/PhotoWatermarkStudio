@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#1d1b18">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232c2a27'/%3E%3Cstop offset='1' stop-color='%23171614'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23m)' stroke='%2344403a' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23d9352b'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="src/css/theme_v5.css?v=5.1.0">
-<link rel="stylesheet" href="src/css/mobile_v5.css?v=5.1.0">
+<link rel="stylesheet" href="src/css/theme_v5.css?v=5.1.1">
+<link rel="stylesheet" href="src/css/mobile_v5.css?v=5.1.1">
 </head>
 <body>
 <input id="fileInput" type="file" multiple accept="image/*,.heic,.heif" style="display:none">
@@ -371,7 +371,10 @@
             <input type="range" class="dial" id="slAngle" min="-15" max="15" step="0.5" value="0" data-def="0">
             <span class="dial-val" id="vAngle">0.0°</span>
           </div>
-          <button class="btn btn-sm" id="btnResetAngle" style="width:100%;">水平归正</button>
+          <div class="row">
+            <button class="btn btn-sm btn-flex" id="btnResetAngle">水平归正</button>
+            <button class="btn btn-sm btn-flex" id="btnResetCrop">重置裁剪</button>
+          </div>
         </div>
       </section>
     </div>
@@ -656,7 +659,18 @@
         <div id="splitLine"><div id="splitHandle">⇄</div></div>
         <span class="split-tag left" id="splitLeft">ORIGINAL 原图</span>
         <span class="split-tag right" id="splitRight">GRADED 调色</span>
-        <div class="crop-overlay" id="cropOverlay"><div class="crop-grid"></div></div>
+        <div class="crop-overlay" id="cropOverlay">
+          <div class="crop-grid"></div>
+          <div class="crop-handle ch-nw" data-h="nw" title="拖动调整左上角"></div>
+          <div class="crop-handle ch-ne" data-h="ne" title="拖动调整右上角"></div>
+          <div class="crop-handle ch-sw" data-h="sw" title="拖动调整左下角"></div>
+          <div class="crop-handle ch-se" data-h="se" title="拖动调整右下角"></div>
+          <div class="crop-handle ch-n" data-h="n" title="拖动调整上边"></div>
+          <div class="crop-handle ch-s" data-h="s" title="拖动调整下边"></div>
+          <div class="crop-handle ch-w" data-h="w" title="拖动调整左边"></div>
+          <div class="crop-handle ch-e" data-h="e" title="拖动调整右边"></div>
+          <span class="crop-dim-badge" id="cropDimBadge"></span>
+        </div>
         <div class="skipped-banner" id="skipBanner">SKIPPED · 已标记废片</div>
         <div class="wm-auto-pill" id="wmAutoBadge">AUTO WM</div>
         <div class="loupe-box" id="loupeBox"><canvas id="loupeCanvas" width="196" height="196"></canvas><span class="loupe-tag" id="loupeTag">100% LOUPE</span></div>
@@ -808,6 +822,6 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="src/js/main.js?v=5.1.0"></script>
+<script type="module" src="src/js/main.js?v=5.1.1"></script>
 </body>
 </html>

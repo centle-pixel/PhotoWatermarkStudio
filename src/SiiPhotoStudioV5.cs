@@ -470,10 +470,10 @@ namespace SiiPhotoStudioM5
                     string[][] checks = new string[][]
                     {
                         new string[] { "/", "200", "text/html" },
-                        new string[] { "/src/css/theme_v5.css?v=5.1.0", "200", "text/css" },
-                        new string[] { "/src/css/mobile_v5.css?v=5.1.0", "200", "text/css" },
-                        new string[] { "/src/js/main.js?v=5.1.0", "200", "javascript" },
-                        new string[] { "/src/js/mobile.js?v=5.1.0", "200", "javascript" },
+                        new string[] { "/src/css/theme_v5.css?v=5.1.1", "200", "text/css" },
+                        new string[] { "/src/css/mobile_v5.css?v=5.1.1", "200", "text/css" },
+                        new string[] { "/src/js/main.js?v=5.1.1", "200", "javascript" },
+                        new string[] { "/src/js/mobile.js?v=5.1.1", "200", "javascript" },
                         new string[] { "/sw.js", "200", "javascript" },
                         new string[] { "/assets/watermarks/clean_wm_white.png", "200", "image/png" },
                         new string[] { "/assets/icons/apple-touch-icon.png", "200", "image/png" },

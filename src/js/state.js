@@ -19,7 +19,7 @@ export function createDefaultState() {
     sortMode: 'time',
     activeRecipeId: 'event',
     activeRecipeName: '活动纪实',
-    globalTone: { ...BUILTIN_RECIPES[1].tone, angle: 0, cropRatio: 'free' },
+    globalTone: { ...BUILTIN_RECIPES[1].tone, angle: 0, cropRatio: 'free', cropRect: null },
     globalCurves: createIdentityCurves(),
     overrides: new Map(), // photoId -> { tone, curves }
     wmSkippedIds: new Set(),
@@ -58,7 +58,22 @@ export function getLightAlignDeltas(state, photo) {
   return { autoEvDelta: evDelta, autoWarmDelta: warmDelta };
 }
 
-export function computeCropRect(imgW, imgH, ratioStr) {
+export function computeCropRect(imgW, imgH, ratioStr, customRect = null) {
+  if (
+    customRect &&
+    Number.isFinite(customRect.x) &&
+    Number.isFinite(customRect.y) &&
+    Number.isFinite(customRect.w) &&
+    Number.isFinite(customRect.h) &&
+    customRect.w >= 0.08 &&
+    customRect.h >= 0.08
+  ) {
+    const w = Math.min(1, Math.max(0.08, customRect.w));
+    const h = Math.min(1, Math.max(0.08, customRect.h));
+    const x = Math.min(1 - w, Math.max(0, customRect.x));
+    const y = Math.min(1 - h, Math.max(0, customRect.y));
+    return { x, y, w, h };
+  }
   if (!ratioStr || ratioStr === 'free' || !imgW || !imgH) {
     return { x: 0, y: 0, w: 1, h: 1 };
   }
@@ -102,6 +117,7 @@ export function getRenderStateForPhoto(state, photo) {
     autoEvDelta,
     autoWarmDelta,
     cropRatio: tone.cropRatio || 'free',
+    cropRect: tone.cropRect ? { ...tone.cropRect } : null,
     isOverridden: !!ov,
     skipWm: state.wmSkippedIds.has(photo.id),
   };

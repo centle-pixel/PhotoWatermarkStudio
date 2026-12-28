@@ -207,33 +207,23 @@ export async function runBatchExport({
       const bmp = await createImageBitmap(srcBlob);
       const origSize = `${bmp.width}x${bmp.height}`;
 
-      const { tone, autoEvDelta, autoWarmDelta, cropRatio, isOverridden, skipWm } = getPhotoRenderState(p);
+      const { tone, autoEvDelta, autoWarmDelta, cropRatio, cropRect, isOverridden, skipWm } = getPhotoRenderState(p);
       let canvas = session.render(bmp, tone, curveRGBA, lut2D, lutSize, lutStrength, autoEvDelta, autoWarmDelta, maxEdge);
       bmp.close();
 
-      // Real aspect-ratio crop before watermarking so watermark lands inside cropped frame
-      if (cropRatio && cropRatio !== 'free') {
-        const rect = computeCropRect(canvas.width, canvas.height, cropRatio);
-        if (rect.w < 0.999 || rect.h < 0.999) {
-          const cw = Math.max(64, Math.round(canvas.width * rect.w));
-          const ch = Math.max(64, Math.round(canvas.height * rect.h));
-          const cropped = document.createElement('canvas');
-          cropped.width = cw;
-          cropped.height = ch;
-          cropped.getContext('2d').drawImage(
-            canvas,
-            Math.round(canvas.width * rect.x),
-            Math.round(canvas.height * rect.y),
-            cw,
-            ch,
-            0,
-            0,
-            cw,
-            ch
-          );
-          canvas.width = 0; canvas.height = 0;
-          canvas = cropped;
-        }
+      // Real free or aspect-ratio crop before watermarking so watermark lands inside cropped frame
+      const rect = computeCropRect(canvas.width, canvas.height, cropRatio, cropRect);
+      if (rect.x > 0.001 || rect.y > 0.001 || rect.w < 0.999 || rect.h < 0.999) {
+        const sx = Math.max(0, Math.min(canvas.width - 1, Math.round(canvas.width * rect.x)));
+        const sy = Math.max(0, Math.min(canvas.height - 1, Math.round(canvas.height * rect.y)));
+        const cw = Math.min(canvas.width - sx, Math.max(32, Math.round(canvas.width * rect.w)));
+        const ch = Math.min(canvas.height - sy, Math.max(32, Math.round(canvas.height * rect.h)));
+        const cropped = document.createElement('canvas');
+        cropped.width = cw;
+        cropped.height = ch;
+        cropped.getContext('2d').drawImage(canvas, sx, sy, cw, ch, 0, 0, cw, ch);
+        canvas.width = 0; canvas.height = 0;
+        canvas = cropped;
       }
 
       const ctx = canvas.getContext('2d', { willReadFrequently: true });

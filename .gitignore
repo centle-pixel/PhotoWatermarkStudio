@@ -3,4 +3,5 @@
 *.pdb
 *.tmp
 *.zip
+dist/
 导出清单.csv
