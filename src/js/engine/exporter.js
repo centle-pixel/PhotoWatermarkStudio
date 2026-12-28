@@ -1,0 +1,263 @@
+// Streaming 1-by-1 full-resolution batch exporter
+// Supports File System Access API folder write + automatic zero-dependency ZIP fallback,
+// binary-search volume cap compression, duplicate _1 naming, EXIF policy & 导出清单.csv.
+
+import { injectSafeExifJpeg } from './exif.js';
+import { createZipBlob } from './zip.js';
+import { computeCropRect } from '../state.js';
+
+const FORMAT_SPECS = {
+  jpeg: { mime: 'image/jpeg', ext: 'jpg', lossy: true, label: 'JPEG' },
+  png:  { mime: 'image/png',  ext: 'png', lossy: false, label: 'PNG' },
+  webp: { mime: 'image/webp', ext: 'webp', lossy: true, label: 'WebP' },
+  avif: { mime: 'image/avif', ext: 'avif', lossy: true, label: 'AVIF' },
+};
+
+function canvasToBlob(canvas, mime, quality) {
+  return new Promise((res) => canvas.toBlob(res, mime, quality));
+}
+
+async function encodeWithCap(canvas, spec, maxKB) {
+  let actualSpec = spec;
+  let fallbackNotice = '';
+  const initialQuality = spec.lossy ? (maxKB > 0 ? 0.92 : 0.93) : undefined;
+  let best = await canvasToBlob(canvas, actualSpec.mime, initialQuality);
+
+  // Detect browsers that silently fall back (e.g., to image/png) or return null when AVIF encoding isn't supported
+  if (actualSpec.mime === 'image/avif' && (!best || best.type !== 'image/avif')) {
+    actualSpec = FORMAT_SPECS.webp;
+    fallbackNotice = '当前浏览器不支持 AVIF 编码，已自动改用 WebP 导出';
+    best = await canvasToBlob(canvas, actualSpec.mime, maxKB > 0 ? 0.92 : 0.93);
+  }
+
+  if (!maxKB || maxKB <= 0) {
+    return {
+      blob: best,
+      width: canvas.width,
+      height: canvas.height,
+      ext: actualSpec.ext,
+      mime: actualSpec.mime,
+      label: actualSpec.label,
+      fallbackNotice,
+    };
+  }
+
+  const limitBytes = maxKB * 1024;
+  if (best && best.size <= limitBytes) {
+    return {
+      blob: best,
+      width: canvas.width,
+      height: canvas.height,
+      ext: actualSpec.ext,
+      mime: actualSpec.mime,
+      label: actualSpec.label,
+      fallbackNotice,
+    };
+  }
+
+  // Quality binary search only applies to lossy encoders (JPEG / WebP / AVIF)
+  if (actualSpec.lossy) {
+    let lo = 0.42, hi = 0.96;
+    for (let i = 0; i < 6; i++) {
+      const mid = (lo + hi) * 0.5;
+      const candidate = await canvasToBlob(canvas, actualSpec.mime, mid);
+      if (!candidate) break;
+      if (candidate.size <= limitBytes) {
+        best = candidate;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    if (best && best.size <= limitBytes) {
+      return {
+        blob: best,
+        width: canvas.width,
+        height: canvas.height,
+        ext: actualSpec.ext,
+        mime: actualSpec.mime,
+        label: actualSpec.label,
+        fallbackNotice,
+      };
+    }
+  }
+
+  // Proportional downscale fallback (primary volume control for lossless PNG, fallback for lossy formats)
+  let scale = 0.85;
+  let cur = canvas;
+  const downQuality = actualSpec.lossy ? 0.82 : undefined;
+  while (scale >= 0.35) {
+    const sc = document.createElement('canvas');
+    sc.width = Math.max(320, Math.round(canvas.width * scale));
+    sc.height = Math.max(320, Math.round(canvas.height * scale));
+    sc.getContext('2d').drawImage(canvas, 0, 0, sc.width, sc.height);
+    const b = await canvasToBlob(sc, actualSpec.mime, downQuality);
+    if (b && (b.size <= limitBytes || scale <= 0.38)) {
+      return {
+        blob: b,
+        width: sc.width,
+        height: sc.height,
+        ext: actualSpec.ext,
+        mime: actualSpec.mime,
+        label: actualSpec.label,
+        fallbackNotice,
+      };
+    }
+    cur = sc;
+    scale -= 0.15;
+  }
+  return {
+    blob: best,
+    width: cur.width,
+    height: cur.height,
+    ext: actualSpec.ext,
+    mime: actualSpec.mime,
+    label: actualSpec.label,
+    fallbackNotice,
+  };
+}
+
+function uniqueName(rawName, ext, usedSet) {
+  const base = rawName.replace(/\.[^.]+$/, '');
+  let candidate = `${base}.${ext}`;
+  let idx = 1;
+  while (usedSet.has(candidate.toLowerCase())) {
+    candidate = `${base}_${idx}.${ext}`;
+    idx++;
+  }
+  usedSet.add(candidate.toLowerCase());
+  return candidate;
+}
+
+export async function runBatchExport({
+  photos,
+  gpuEngine,
+  watermarkEngine,
+  wmConfig,
+  getPhotoRenderState,
+  curveRGBA,
+  lut2D,
+  lutSize = 33,
+  lutStrength,
+  recipeName,
+  format = 'jpeg',
+  maxEdge = 0,
+  maxKB = 0,
+  exifMode = 'whitelist',
+  preferFolder = false,
+  onProgress,
+  abortSignal,
+}) {
+  if (!photos.length) return { exported: 0, mode: 'none' };
+  let dirHandle = null;
+  if (preferFolder && typeof window.showDirectoryPicker === 'function') {
+    try {
+      dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    } catch {
+      dirHandle = null; // Fallback cleanly to ZIP
+    }
+  }
+
+  const spec = FORMAT_SPECS[format] || FORMAT_SPECS.jpeg;
+  const usedNames = new Set();
+  const zipEntries = [];
+  const csvRows = ['文件名,格式,原尺寸,输出尺寸,体积KB,水印,配方,EXIF'];
+  let exported = 0;
+  let fallbackNotice = '';
+
+  // Reuse ONE offscreen WebGL2 export context across the entire batch (no driver churn on 200-400 photos)
+  const session = gpuEngine.createExportSession();
+  try {
+    for (let i = 0; i < photos.length; i++) {
+      if (abortSignal?.aborted) break;
+      const p = photos[i];
+      if (onProgress) onProgress(i, photos.length, p.name);
+
+      const srcBlob = p.file || (await fetch(p.src).then((r) => r.blob()));
+      const bmp = await createImageBitmap(srcBlob);
+      const origSize = `${bmp.width}x${bmp.height}`;
+
+      const { tone, autoEvDelta, autoWarmDelta, cropRatio, isOverridden, skipWm } = getPhotoRenderState(p);
+      let canvas = session.render(bmp, tone, curveRGBA, lut2D, lutSize, lutStrength, autoEvDelta, autoWarmDelta, maxEdge);
+      bmp.close();
+
+      // Real aspect-ratio crop before watermarking so watermark lands inside cropped frame
+      if (cropRatio && cropRatio !== 'free') {
+        const rect = computeCropRect(canvas.width, canvas.height, cropRatio);
+        if (rect.w < 0.999 || rect.h < 0.999) {
+          const cw = Math.max(64, Math.round(canvas.width * rect.w));
+          const ch = Math.max(64, Math.round(canvas.height * rect.h));
+          const cropped = document.createElement('canvas');
+          cropped.width = cw;
+          cropped.height = ch;
+          cropped.getContext('2d').drawImage(
+            canvas,
+            Math.round(canvas.width * rect.x),
+            Math.round(canvas.height * rect.y),
+            cw,
+            ch,
+            0,
+            0,
+            cw,
+            ch
+          );
+          canvas.width = 0; canvas.height = 0;
+          canvas = cropped;
+        }
+      }
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const wmRes = watermarkEngine.composite(ctx, canvas.width, canvas.height, wmConfig, skipWm);
+      const encoded = await encodeWithCap(canvas, spec, maxKB);
+      if (encoded.fallbackNotice) fallbackNotice = encoded.fallbackNotice;
+      let bytes = new Uint8Array(await encoded.blob.arrayBuffer());
+      if (encoded.mime === 'image/jpeg') {
+        bytes = injectSafeExifJpeg(bytes, p.exif, exifMode);
+      }
+
+      const outName = uniqueName(p.name, encoded.ext, usedNames);
+      if (dirHandle) {
+        const fh = await dirHandle.getFileHandle(outName, { create: true });
+        const wr = await fh.createWritable();
+        await wr.write(bytes);
+        await wr.close();
+      } else {
+        zipEntries.push({ name: outName, data: bytes });
+      }
+
+      const wmLabel = wmRes.visible ? (wmRes.usedWhite ? '白' : '黑') : '无';
+      const exifLabel = exifMode === 'strip' ? '全剥离' : exifMode === 'copyright' ? '仅版权' : '安全白名单';
+      const recipeLabel = isOverridden ? `${recipeName}（单张微调）` : recipeName;
+      csvRows.push(`${outName},${encoded.label},${origSize},${encoded.width}x${encoded.height},${(bytes.byteLength / 1024).toFixed(1)},${wmLabel},${recipeLabel},${exifLabel}`);
+      exported++;
+
+      // Free backing canvas immediately
+      canvas.width = 0; canvas.height = 0;
+    }
+  } finally {
+    session.dispose();
+  }
+
+  // Write UTF-8 BOM manifest CSV
+  const csvBytes = new TextEncoder().encode('\uFEFF' + csvRows.join('\r\n'));
+  if (dirHandle) {
+    const cfh = await dirHandle.getFileHandle('导出清单.csv', { create: true });
+    const cwr = await cfh.createWritable();
+    await cwr.write(csvBytes);
+    await cwr.close();
+  } else if (zipEntries.length > 0) {
+    zipEntries.push({ name: '导出清单.csv', data: csvBytes });
+    const zipBlob = createZipBlob(zipEntries);
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `SII_LAB_Export_${new Date().toISOString().slice(0, 10)}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  if (onProgress) onProgress(exported, photos.length, '完成');
+  return { exported, mode: dirHandle ? 'folder' : 'zip', fallbackNotice };
+}

@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SII LAB M-5.0 · PhotoWatermarkStudio 5.0</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1d1b18">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232c2a27'/%3E%3Cstop offset='1' stop-color='%23171614'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23m)' stroke='%2344403a' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23d9352b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/css/theme_v5.css?v=5.0.6">
+</head>
+<body>
+<input id="fileInput" type="file" multiple accept="image/*" style="display:none">
+<input id="refImgInput" type="file" accept="image/*" style="display:none">
+<input id="recipeImportInput" type="file" accept=".json,application/json" style="display:none">
+<input id="cubeImportInput" type="file" accept=".cube,.txt" style="display:none">
+<input id="wmLightInput" type="file" accept="image/png,image/svg+xml,image/webp" style="display:none">
+<input id="wmDarkInput" type="file" accept="image/png,image/svg+xml,image/webp" style="display:none">
+
+<div class="app-shell">
+
+  <!-- Left Machined Anodized Console -->
+  <aside class="sidebar">
+    <div class="brand-bar">
+      <div class="brand-left">
+        <span class="leica-jewel"></span>
+        <span class="brand-name">SII LAB</span>
+        <span class="brand-ver">M-5.0</span>
+      </div>
+      <div class="row" style="gap:5px;">
+        <button class="btn btn-sm" id="btnTheme" title="切换黑漆机身 / 银铬机身"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span id="btnThemeText">银铬</span></button>
+        <button class="btn btn-sm" id="btnHelp" title="快捷键与说明">?</button>
+      </div>
+    </div>
+
+    <!-- Sunken 5-Step Hardware Pipeline Tab Well -->
+    <div class="tab-well-wrap">
+      <nav class="tab-well" id="tabWell">
+        <button class="ctab" data-tab="cull"><span class="ctab-pip"></span>选片</button>
+        <button class="ctab" data-tab="recipe"><span class="ctab-pip"></span>配方</button>
+        <button class="ctab active" data-tab="tone"><span class="ctab-pip"></span>调色</button>
+        <button class="ctab" data-tab="stamp"><span class="ctab-pip"></span>水印</button>
+        <button class="ctab" data-tab="export"><span class="ctab-pip"></span>导出</button>
+      </nav>
+    </div>
+
+    <!-- TAB 1: 选片 (Smart Culling) -->
+    <div class="tab-body" id="tab-cull">
+      <div class="lcd-wrap">
+        <div class="lcd-screen">
+          <div class="lcd-top">
+            <span>ANALYZE · <span class="lcd-tele" id="cullCoreTxt">WORKER READY</span></span>
+            <span style="color:#3eb57a;font-weight:700;" id="cullStatusTxt">待命</span>
+          </div>
+          <div style="font-variant-numeric:tabular-nums;font-size:11.5px;color:#e6e1d7;padding:3px 0 2px;" id="cullSummaryTxt">
+            载入照片后自动启用多核清晰度与连拍分析
+          </div>
+        </div>
+      </div>
+
+      <section class="sec" style="padding-top:6px;">
+        <div class="cull-stats">
+          <div class="stat-box"><div class="stat-val" id="stTotal">0</div><div class="stat-lbl">总计</div></div>
+          <div class="stat-box"><div class="stat-val ok" id="stPick">0</div><div class="stat-lbl">精选</div></div>
+          <div class="stat-box"><div class="stat-val amber" id="stBurst">0组</div><div class="stat-lbl">连拍</div></div>
+          <div class="stat-box"><div class="stat-val" style="color:var(--leica-red);" id="stWarn">0</div><div class="stat-lbl">预警</div></div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">SMART CULL · <b>一键智能快筛</b></span></div>
+        <button class="btn btn-primary" id="btnCullBurst" style="width:100%;">连拍组仅留最佳，其余标废</button>
+        <div class="dial-row wide" style="margin-top:2px;">
+          <span class="dial-name">清晰度阈值</span>
+          <input type="range" class="dial" id="slCullTh" min="30" max="90" value="62" data-def="62">
+          <span class="dial-val" id="vCullTh">62</span>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-flex" id="btnCullBlur">低于阈值标废</button>
+          <button class="btn btn-sm btn-flex" id="btnCullExp">过欠曝标废</button>
+        </div>
+        <button class="btn btn-sm" id="btnCullClear" style="width:100%;">清除全部选片标记</button>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">INSPECT · <b>当前照片体检</b></span></div>
+        <div class="inspect-card">
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px;">
+              <span style="color:var(--ink-sub);">主体清晰度评分</span>
+              <span id="inSharpVal" style="font-family:var(--mono);font-weight:700;color:var(--ink-dim);">-- / 100</span>
+            </div>
+            <div class="sharp-bar-track"><div class="sharp-bar-fill" id="inSharpBar" style="width:0%;"></div></div>
+          </div>
+          <div class="inspect-meta-grid">
+            <div class="inspect-mini">
+              <div style="font-size:11px;color:var(--ink-dim);">高光溢出</div>
+              <div id="inHigh" style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--ink);margin-top:2px;">--</div>
+            </div>
+            <div class="inspect-mini">
+              <div style="font-size:11px;color:var(--ink-dim);">暗部死黑</div>
+              <div id="inLow" style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--ink);margin-top:2px;">--</div>
+            </div>
+          </div>
+          <div class="inspect-note" id="inBurstNote">等待载入照片…</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 2: 配方 (Presets + ColorMatch + 3D LUT) -->
+    <div class="tab-body" id="tab-recipe">
+      <section class="sec">
+        <div class="sec-head">
+          <span class="sec-title">PRESETS · <b>场景配方库</b></span>
+          <button class="cp-add" id="btnSaveRecipe">+ 存为配方</button>
+        </div>
+        <div class="preset-tray grid-4x2" id="recipePresetGrid">
+          <button class="pbtn" data-preset="raw">原片</button>
+          <button class="pbtn active" data-preset="event">活动纪实</button>
+          <button class="pbtn" data-preset="indoor">室内会议</button>
+          <button class="pbtn" data-preset="night">晚会舞台</button>
+          <button class="pbtn" data-preset="sunny">校园晴天</button>
+          <button class="pbtn" data-preset="rainy">日系阴雨</button>
+          <button class="pbtn" data-preset="film">毕业胶片</button>
+          <button class="pbtn" data-preset="bw">黑白纪实</button>
+        </div>
+        <div class="custom-recipes-wrap" id="customRecipesWrap"></div>
+        <div class="row hidden-row" id="saveRecipeRow">
+          <input class="field" id="txtRecipeName" placeholder="输入配方名 (如: 报告厅)">
+          <button class="btn btn-sm btn-primary" id="btnConfirmSaveRecipe">保存</button>
+          <button class="btn btn-sm" id="btnCancelSaveRecipe">取消</button>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-flex" id="btnImportJson"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>导入 JSON</button>
+          <button class="btn btn-sm btn-flex" id="btnExportJson"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 19h16"/></svg>导出 JSON</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head">
+          <span class="sec-title">COLORMATCH · <b>参考图配色迁移</b></span>
+          <button class="skin-switch on" id="btnSkinProtect" title="保护自然肤色不被环境色带偏"><span class="skin-pill"></span><span>肤色保护</span><span class="skin-state" id="skinStateTxt">ON</span></button>
+        </div>
+        <div class="cm-top">
+          <div class="cm-thumb"><img id="cmRefImg" src="assets/demo/concert.jpg" alt="参考样图"></div>
+          <div class="cm-btns">
+            <button class="btn btn-sm" id="btnPickRef"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 15-5-5L5 20"/></svg>选参考图</button>
+            <button class="btn btn-sm" id="btnUseCurrentRef"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>取当前为基准</button>
+          </div>
+        </div>
+        <div class="swatch-strip" id="cmSwatches" title="参考图提取主色调">
+          <div style="background:#1c1714"></div>
+          <div style="background:#6d3f22"></div>
+          <div style="background:#be7f46"></div>
+          <div style="background:#e2b278"></div>
+          <div style="background:#f2e2ca"></div>
+        </div>
+        <div class="dial-row wide">
+          <span class="dial-name">色彩迁移</span>
+          <input type="range" class="dial" id="slCmColor" min="0" max="100" value="0" data-def="0">
+          <span class="dial-val" id="vCmColor">0%</span>
+        </div>
+        <div class="dial-row wide">
+          <span class="dial-name">影调迁移</span>
+          <input type="range" class="dial" id="slCmTone" min="0" max="100" value="0" data-def="0">
+          <span class="dial-val" id="vCmTone">0%</span>
+        </div>
+        <button class="btn btn-sm" id="btnSyncCm" style="width:100%;"><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5m-5 4a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>同步配色到全组</button>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">3D LUT · <b>.CUBE 实验室</b></span></div>
+        <div class="lut-lcd">
+          <span class="lut-lcd-left"><svg class="ico" style="color:#a39c90" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><span id="lutNameTxt" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Kodak2383_Warm.cube</span></span>
+          <span style="color:#a39c90;font-size:10.5px;flex-shrink:0;">33³</span>
+        </div>
+        <div class="dial-row wide">
+          <span class="dial-name">LUT 强度</span>
+          <input type="range" class="dial" id="slLut" min="0" max="100" value="0" data-def="0">
+          <span class="dial-val" id="vLut">0%</span>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-flex" id="btnImportCube"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>导入 .cube</button>
+          <button class="btn btn-sm btn-flex" id="btnExportCube"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 19h16"/></svg>导出 33³ .cube</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 3: 调色 -->
+    <div class="tab-body active" id="tab-tone">
+      <div class="lcd-wrap">
+        <div class="lcd-screen">
+          <div class="lcd-top">
+            <span>RGB · <span class="lcd-tele" id="lcdTele">EV +0.15 · 5600K</span></span>
+            <div class="lcd-actions">
+              <button class="lcd-reset" id="btnUndo" title="撤销 Ctrl+Z">撤销</button>
+              <button class="lcd-reset" id="btnRedo" title="重做 Ctrl+Y">重做</button>
+              <button class="lcd-reset" id="btnResetAll" title="归零恢复原片基准">RESET</button>
+            </div>
+          </div>
+          <canvas id="histCanvas" width="290" height="42"></canvas>
+        </div>
+      </div>
+
+      <section class="sec" style="padding-top:6px;">
+        <div style="display:flex;gap:5px;">
+          <button class="mini-flag" id="btnOverride" style="flex:1;justify-content:center;" title="仅微调当前单张 (O)"><span class="flag-dot"></span>单张微调</button>
+          <button class="mini-flag" id="btnSyncAll" style="flex:1;justify-content:center;" title="同步参数至全部照片">同步全场</button>
+          <button class="mini-flag" id="btnAlignRef" style="flex:1;justify-content:center;" title="设当前图为基准并对齐整组曝光与色温"><span class="flag-dot"></span>光线对齐</button>
+        </div>
+      </section>
+
+      <!-- 1. LIGHT · 光影 -->
+      <section class="sec" id="sec-light">
+        <div class="sec-head collapsible" data-sec="sec-light">
+          <span class="sec-title">LIGHT · <b>光影</b></span>
+          <div class="sec-tools" onclick="event.stopPropagation()">
+            <button class="mini-flag on" id="btnAutoExp"><span class="flag-dot"></span>自动曝光</button>
+            <button class="mini-flag" id="btnToggleCurve"><span class="flag-dot"></span>曲线</button>
+            <span class="chev" data-sec="sec-light">▾</span>
+          </div>
+        </div>
+        <div class="sec-content">
+          <div class="dial-row">
+            <span class="dial-name">曝光 EV</span>
+            <input type="range" class="dial" id="slEV" min="-150" max="150" value="15" data-def="0">
+            <span class="dial-val modified" id="vEV">+0.15</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">对比度</span>
+            <input type="range" class="dial" id="slContrast" min="-40" max="60" value="14" data-def="0">
+            <span class="dial-val modified" id="vContrast">+14</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">高光</span>
+            <input type="range" class="dial" id="slHigh" min="-100" max="100" value="-8" data-def="0">
+            <span class="dial-val modified" id="vHigh">-8</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">阴影</span>
+            <input type="range" class="dial" id="slShad" min="-100" max="100" value="12" data-def="0">
+            <span class="dial-val modified" id="vShad">+12</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">黑色色阶</span>
+            <input type="range" class="dial" id="slBlacks" min="-30" max="30" value="0" data-def="0">
+            <span class="dial-val" id="vBlacks">0</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">HDR 质感</span>
+            <input type="range" class="dial" id="slHdr" min="0" max="100" value="18" data-def="0">
+            <span class="dial-val modified" id="vHdr">18</span>
+          </div>
+          <div class="curve-wrap" id="curvePanel" style="display:none;">
+            <div class="curve-ch-row">
+              <div class="curve-ch-pills" id="curveChPills">
+                <button class="curve-ch-btn active" data-ch="rgb">明暗</button>
+                <button class="curve-ch-btn" data-ch="r" style="color:#e56b6b">R</button>
+                <button class="curve-ch-btn" data-ch="g" style="color:#5ec285">G</button>
+                <button class="curve-ch-btn" data-ch="b" style="color:#659be8">B</button>
+              </div>
+              <button class="curve-ch-btn" id="btnResetCurve">重置</button>
+            </div>
+            <canvas id="curveCanvas" width="290" height="132"></canvas>
+            <div class="curve-presets">
+              <button class="curve-pbtn" data-cp="linear">线性</button>
+              <button class="curve-pbtn" data-cp="scurve">胶片 S</button>
+              <button class="curve-pbtn" data-cp="matte">哑光抬黑</button>
+              <button class="curve-pbtn" data-cp="bright">通透提亮</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. COLOR · 色彩 -->
+      <section class="sec" id="sec-color">
+        <div class="sec-head collapsible" data-sec="sec-color">
+          <span class="sec-title">COLOR · <b>色彩</b></span>
+          <div class="sec-tools" onclick="event.stopPropagation()">
+            <button class="mini-flag on" id="btnAutoWB"><span class="flag-dot"></span>自动WB</button>
+            <button class="mini-flag" id="btnMono"><span class="flag-dot"></span>黑白</button>
+            <span class="chev" data-sec="sec-color">▾</span>
+          </div>
+        </div>
+        <div class="sec-content">
+          <div class="dial-row">
+            <span class="dial-name">色温</span>
+            <input type="range" class="dial spec-temp" id="slWarm" min="-40" max="40" value="0" data-def="0">
+            <span class="dial-val" id="vWarm">0</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">色调</span>
+            <input type="range" class="dial spec-tint" id="slTint" min="-40" max="40" value="0" data-def="0">
+            <span class="dial-val" id="vTint">0</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">自然饱和</span>
+            <input type="range" class="dial spec-vib" id="slVib" min="-40" max="60" value="12" data-def="0">
+            <span class="dial-val modified" id="vVib">+12</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. DETAIL · 细节质感 -->
+      <section class="sec collapsed" id="sec-detail">
+        <div class="sec-head collapsible" data-sec="sec-detail">
+          <span class="sec-title">DETAIL · <b>细节质感</b></span>
+          <span class="chev">▾</span>
+        </div>
+        <div class="sec-content">
+          <div class="dial-row">
+            <span class="dial-name">清晰度</span>
+            <input type="range" class="dial" id="slClarity" min="-30" max="50" value="8" data-def="0">
+            <span class="dial-val modified" id="vClarity">+8</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">锐化</span>
+            <input type="range" class="dial" id="slSharp" min="0" max="80" value="20" data-def="0">
+            <span class="dial-val modified" id="vSharp">20</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. EFFECTS · 效果与胶片 -->
+      <section class="sec collapsed" id="sec-effects">
+        <div class="sec-head collapsible" data-sec="sec-effects">
+          <span class="sec-title">EFFECTS · <b>效果与胶片</b></span>
+          <span class="chev">▾</span>
+        </div>
+        <div class="sec-content">
+          <div class="dial-row">
+            <span class="dial-name">褪色</span>
+            <input type="range" class="dial" id="slFade" min="0" max="35" value="0" data-def="0">
+            <span class="dial-val" id="vFade">0</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">暗角</span>
+            <input type="range" class="dial" id="slVig" min="0" max="50" value="8" data-def="0">
+            <span class="dial-val modified" id="vVig">8</span>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">胶片颗粒</span>
+            <input type="range" class="dial" id="slGrain" min="0" max="40" value="0" data-def="0">
+            <span class="dial-val" id="vGrain">0</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. CROP · 裁剪与拉直 -->
+      <section class="sec collapsed" id="sec-crop">
+        <div class="sec-head collapsible" data-sec="sec-crop">
+          <span class="sec-title">CROP · <b>裁剪与拉直</b></span>
+          <span class="chev">▾</span>
+        </div>
+        <div class="sec-content">
+          <div style="display:flex;flex-wrap:wrap;gap:4px;" id="cropRatioGroup">
+            <button class="curve-ch-btn active" data-ratio="free">自由</button>
+            <button class="curve-ch-btn" data-ratio="16:9">16:9</button>
+            <button class="curve-ch-btn" data-ratio="4:3">4:3</button>
+            <button class="curve-ch-btn" data-ratio="3:2">3:2</button>
+            <button class="curve-ch-btn" data-ratio="1:1">1:1</button>
+          </div>
+          <div class="dial-row">
+            <span class="dial-name">水平拉直</span>
+            <input type="range" class="dial" id="slAngle" min="-15" max="15" step="0.5" value="0" data-def="0">
+            <span class="dial-val" id="vAngle">0.0°</span>
+          </div>
+          <button class="btn btn-sm" id="btnResetAngle" style="width:100%;">水平归正</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 4: 水印 -->
+    <div class="tab-body" id="tab-stamp">
+      <section class="sec">
+        <div class="sec-head">
+          <span class="sec-title">MODE · <b>黑白模式与样式</b></span>
+          <div class="seg-bar" style="width:118px;">
+            <button class="seg-btn active" id="wmFullBtn">完整版</button>
+            <button class="seg-btn" id="wmSimpleBtn">精简版</button>
+          </div>
+        </div>
+        <div class="seg-bar" id="wmModeBar">
+          <button class="seg-btn active-amber" data-wmmode="0">自动黑白</button>
+          <button class="seg-btn" data-wmmode="1">纯白</button>
+          <button class="seg-btn" data-wmmode="2">纯黑</button>
+          <button class="seg-btn" data-wmmode="3">关闭</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">POSITION · <b>四角位置</b></span></div>
+        <div class="wm-pos-row">
+          <div class="pos-frame" id="posGrid">
+            <div class="pos-cell" data-pos="2" title="左上角"></div>
+            <div class="pos-cell" data-pos="3" title="右上角"></div>
+            <div class="pos-cell active" data-pos="0" title="左下角"></div>
+            <div class="pos-cell" data-pos="1" title="右下角"></div>
+          </div>
+          <div>
+            <div class="pos-label" id="posLabel">落点：左下角</div>
+            <div class="pos-sub" id="wmInfoText">内置萨传黑白水印 · 完整版</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">ADJUST · <b>尺寸与阴影</b></span></div>
+        <div class="dial-row">
+          <span class="dial-name">水印大小</span>
+          <input type="range" class="dial" id="slWmScale" min="8" max="28" value="15" data-def="15">
+          <span class="dial-val" id="vWmScale">15%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-name">边缘距离</span>
+          <input type="range" class="dial" id="slWmMargin" min="8" max="60" value="28" data-def="28">
+          <span class="dial-val" id="vWmMargin">2.8%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-name">不透明度</span>
+          <input type="range" class="dial" id="slWmOp" min="20" max="100" value="92" data-def="92">
+          <span class="dial-val" id="vWmOp">92%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-name">背景阴影</span>
+          <input type="range" class="dial" id="slWmShad" min="0" max="150" value="90" data-def="90">
+          <span class="dial-val" id="vWmShad">90%</span>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head">
+          <span class="sec-title">CUSTOM · <b>自定义替换</b></span>
+          <button class="mini-flag" id="btnWmSkipCur"><span class="flag-dot"></span>跳过当前张</button>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-flex" id="btnWmWhiteCust">替换浅色</button>
+          <button class="btn btn-sm btn-flex" id="btnWmBlackCust">替换深色</button>
+          <button class="btn btn-sm" id="btnWmResetCust">恢复</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 5: 导出 -->
+    <div class="tab-body" id="tab-export">
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">SCOPE · <b>导出范围</b></span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;" id="expScopeGroup">
+          <button class="curve-ch-btn active" data-val="pick">仅精选 (<span id="expPickCount">0</span>)</button>
+          <button class="curve-ch-btn" data-val="ok">未标废 (<span id="expOkCount">0</span>)</button>
+          <button class="curve-ch-btn" data-val="cur">仅当前张</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><span class="sec-title">OUTPUT · <b>规格与体积上限</b></span></div>
+        <div class="row" style="align-items:flex-start;">
+          <span class="row-lbl" style="padding-top:3px;">尺寸</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1;" id="sizeGroup">
+            <button class="curve-ch-btn active" data-val="0">原图</button>
+            <button class="curve-ch-btn" data-val="3840">3840px</button>
+            <button class="curve-ch-btn" data-val="2048">2048px</button>
+            <button class="curve-ch-btn" data-val="1600">1600px</button>
+            <button class="curve-ch-btn" data-val="custom">自定义</button>
+          </div>
+        </div>
+        <div class="row hidden-row" id="rowCustomPx">
+          <span class="row-lbl">长边</span>
+          <input id="txtCustomPx" type="number" min="320" max="12000" step="100" value="2560" class="field">
+          <span style="color:var(--ink-dim);font-family:var(--mono);font-size:11px;">px</span>
+        </div>
+        <div class="row">
+          <span class="row-lbl">格式</span>
+          <div class="seg-bar" style="flex:1;" id="fmtBar">
+            <button class="seg-btn active" data-fmt="jpeg">JPEG</button>
+            <button class="seg-btn" data-fmt="png">PNG</button>
+            <button class="seg-btn" data-fmt="webp">WebP</button>
+            <button class="seg-btn" data-fmt="avif">AVIF</button>
+          </div>
+        </div>
+        <div class="row" style="align-items:flex-start;">
+          <span class="row-lbl" style="padding-top:3px;">体积</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1;" id="capGroup">
+            <button class="curve-ch-btn active" data-val="0">不限</button>
+            <button class="curve-ch-btn" data-val="500">≤500K</button>
+            <button class="curve-ch-btn" data-val="1024">≤1M</button>
+            <button class="curve-ch-btn" data-val="2048">≤2M</button>
+            <button class="curve-ch-btn" data-val="5120">≤5M</button>
+            <button class="curve-ch-btn" data-val="10240">≤10M</button>
+            <button class="curve-ch-btn" data-val="custom">自定义</button>
+          </div>
+        </div>
+        <div class="row hidden-row" id="rowCustomMB">
+          <span class="row-lbl">上限</span>
+          <input id="txtCustomMB" type="number" min="0.2" max="50" step="0.5" value="2.0" class="field">
+          <span style="color:var(--ink-dim);font-family:var(--mono);font-size:11px;">MB</span>
+        </div>
+        <div class="row" style="align-items:flex-start;">
+          <span class="row-lbl" style="padding-top:3px;">EXIF</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;flex:1;" id="exifGroup">
+            <button class="curve-ch-btn active" data-val="whitelist">安全白名单</button>
+            <button class="curve-ch-btn" data-val="copyright">仅版权</button>
+            <button class="curve-ch-btn" data-val="strip">全剥离</button>
+          </div>
+        </div>
+        <div class="row" style="align-items:center;justify-content:space-between;margin-top:2px;">
+          <span style="font-size:11.5px;color:var(--ink-sub);">导出目标</span>
+          <div class="seg-bar" style="width:186px;" id="destBar">
+            <button class="seg-btn active" data-dest="zip">ZIP 打包</button>
+            <button class="seg-btn" data-dest="folder">直写文件夹</button>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--ink-dim);line-height:1.6;">
+          支持 JPEG / PNG（无损）/ WebP / AVIF；设置体积上限时，无损 PNG 自动通过等比缩图控体积，同名自动 _1 防冲突并附带 导出清单.csv。
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Right Stage -->
+  <section class="stage">
+    <div class="stage-topbar">
+      <div class="top-left">
+        <button class="btn btn-sm" id="btnImport"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>导入</button>
+        <button class="btn btn-sm" id="btnPrev" title="上一张 (←)">‹</button>
+        <button class="btn btn-sm" id="btnNext" title="下一张 (→)">›</button>
+        <div class="lcd-counter">
+          <span class="frame-code" id="topIdx">00/00</span>
+          <span class="photo-name" id="topName">NO ROLL</span>
+          <span class="file-meta" id="topMeta">STANDBY</span>
+        </div>
+      </div>
+
+      <div class="top-center">
+        <button class="hw-pill" id="pillGpu" title="切换独立显卡 / 集成核显">
+          <span class="led-ok" id="gpuLed"></span>
+          <span id="gpuPillTxt">检测 GPU...</span>
+        </button>
+        <button class="hw-pill" id="pillProxy" title="管理智能代理预渲染">
+          <span class="led-amber" id="proxyLed"></span>
+          <span id="proxyPillTxt">标准代理 1280px</span>
+        </button>
+      </div>
+
+      <div class="top-right">
+        <button class="top-toggle" id="btnSplit" title="分屏对比 (V)">分屏 V</button>
+        <button class="top-toggle" id="btnOrig" title="对比原图 (Space)">原图</button>
+        <button class="top-toggle" id="btnLoupe" title="100% 局部放大镜 (Z)">放大镜 Z</button>
+        <button class="top-toggle" id="btnCrop" title="裁剪辅助线 (C)">裁剪 C</button>
+        <button class="top-toggle" id="btnSkip" title="标为废片/跳过 (X)">跳过</button>
+      </div>
+
+      <!-- Machined Aluminum Hardware & Smart Proxy Popover -->
+      <div class="hw-popover" id="hwPopover">
+        <div class="hw-pop-sec">
+          <div class="sec-head">
+            <span class="sec-title">ENGINE · <b>硬件加速引擎</b></span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--ok);" id="popTierTxt">HARDWARE</span>
+          </div>
+          <div class="hw-lcd-line">
+            <span style="display:inline-flex;align-items:center;gap:7px;min-width:0;"><span class="led-ok"></span><span id="popGpuName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">初始化中...</span></span>
+            <span style="color:#e29b4b;font-size:10px;flex-shrink:0;" id="popFpsTxt">60fps</span>
+          </div>
+          <div class="seg-bar" id="gpuModeBar">
+            <button class="seg-btn" data-gpu="auto">自动</button>
+            <button class="seg-btn active-amber" data-gpu="high-performance">优先独显</button>
+            <button class="seg-btn" data-gpu="low-power">优先核显</button>
+          </div>
+          <div class="hw-lock-hint" id="gpuLockHint">
+            提示：当前浏览器返回了集成核显。如需启用独显，可在 Windows 设置 → 屏幕 → 图形中为浏览器指定「高性能」。
+          </div>
+        </div>
+
+        <div class="hw-pop-div"></div>
+
+        <div class="hw-pop-sec">
+          <div class="sec-head">
+            <span class="sec-title">PROXY · <b>智能代理工作流</b></span>
+            <span style="font-family:var(--mono);font-size:10.5px;color:var(--ink-dim);" id="popCacheTxt">0 MB</span>
+          </div>
+          <div class="seg-bar" id="proxyModeBar">
+            <button class="seg-btn" data-proxy="off">关闭</button>
+            <button class="seg-btn active" data-proxy="std">标准 1280px</button>
+            <button class="seg-btn" data-proxy="fast">极速 800px</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:11px;color:var(--ink-sub);margin-top:2px;">
+            <span id="popProxyStatus">就绪 · 可后台预生成本地缓存</span>
+            <span style="color:var(--amber);font-weight:700;" id="popProxyPct">0%</span>
+          </div>
+          <div class="hw-prog-track"><div class="hw-prog-fill" id="popProxyFill" style="width:0%;"></div></div>
+          <div class="row" style="margin-top:2px;">
+            <button class="btn btn-sm btn-flex" id="btnGenProxy"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4 0v4l3 2"/></svg>后台预生成</button>
+            <button class="btn btn-sm btn-flex" id="btnClearProxy"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>清理缓存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Darkroom Viewport -->
+    <div class="viewport" id="viewport">
+      <!-- Authentic v4.7 Empty Viewfinder -->
+      <div class="viewfinder visible" id="viewfinder">
+        <span class="vf-corner vf-tl"></span><span class="vf-corner vf-tr"></span>
+        <span class="vf-corner vf-bl"></span><span class="vf-corner vf-br"></span>
+        <div class="vf-reticle"><span class="vf-reticle-dot"></span></div>
+        <div class="vf-code">SII MEDIA · MACHINED DARKROOM</div>
+        <div class="vf-title">拖入照片或选择文件夹开始冲洗</div>
+        <div class="vf-sub">WebGPU/WebGL2 双硬件加速 · OPFS 智能代理 · 多核选片 · 参考图配色迁移 · 官方自适应水印</div>
+        <div class="vf-actions">
+          <button class="btn btn-primary" id="btnVfFolder">选择照片文件夹</button>
+          <button class="btn" id="btnVfFiles">选择单张 / 多张</button>
+          <button class="btn" id="btnVfDemo">载入体验样片 (8张)</button>
+        </div>
+        <div class="vf-keys">
+          <span><b>←/→</b> 切图</span><span><b>P/X</b> 选片</span><span><b>V</b> 分屏</span><span><b>Z</b> 放大镜</span><span><b>SPACE</b> 原图</span>
+        </div>
+      </div>
+
+      <!-- Live GPU Preview Frame -->
+      <div class="preview-frame hidden" id="previewFrame">
+        <canvas id="previewCanvas" width="900" height="540"></canvas>
+        <canvas id="overlayCanvas" width="900" height="540"></canvas>
+        <canvas id="origCanvas" width="900" height="540"></canvas>
+        <div id="splitLine"><div id="splitHandle">⇄</div></div>
+        <span class="split-tag left" id="splitLeft">ORIGINAL 原图</span>
+        <span class="split-tag right" id="splitRight">GRADED 调色</span>
+        <div class="crop-overlay" id="cropOverlay"><div class="crop-grid"></div></div>
+        <div class="skipped-banner" id="skipBanner">SKIPPED · 已标记废片</div>
+        <div class="wm-auto-pill" id="wmAutoBadge">AUTO WM</div>
+        <div class="loupe-box" id="loupeBox"><canvas id="loupeCanvas" width="196" height="196"></canvas><span class="loupe-tag" id="loupeTag">100% LOUPE</span></div>
+      </div>
+      <div class="zoom-toast" id="zoomToast">100%</div>
+    </div>
+
+    <!-- Authentic 35mm Sprocket Filmstrip with Burst Brackets -->
+    <div class="filmstrip-wrap" id="filmstripWrap" style="display:none;">
+      <div class="film-filter-bar">
+        <div class="film-filter-pills" id="filterPills">
+          <button class="ff-btn active" data-filter="all">全部 <span id="fcAll">0</span></button>
+          <button class="ff-btn" data-filter="pick">精选 <span id="fcPick">0</span></button>
+          <button class="ff-btn" data-filter="burst">连拍组 <span id="fcBurst">0</span></button>
+          <button class="ff-btn" data-filter="reject">废片 <span id="fcRej">0</span></button>
+          <span class="top-div"></span>
+          <button class="ff-btn" id="btnSortMode">按时间</button>
+        </div>
+        <div class="film-filter-pills">
+          <button class="ff-btn" id="btnMarkPick"><b style="color:#3eb57a;">P</b> 精选</button>
+          <button class="ff-btn" id="btnMarkRej"><b style="color:#e05a5a;">X</b> 废片</button>
+          <button class="ff-btn" id="btnMarkClr"><b>U</b> 清除</button>
+        </div>
+      </div>
+      <div class="sprocket-rail">
+        <span class="film-edge-txt">SII LAB · M-5.0</span>
+        <span class="film-edge-txt">PORTRA 400</span>
+        <span class="film-edge-txt">SAFETY FILM</span>
+      </div>
+      <div class="filmstrip" id="filmstrip"></div>
+      <div class="sprocket-rail">
+        <span class="film-edge-txt">DUFE-SII ARCHIVE</span>
+        <span class="film-edge-txt">GPU ACCEL</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Machined Bottom Control Deck -->
+  <footer class="bottombar">
+    <div class="status-wrap">
+      <div class="progress-track" id="expProgTrack"><div class="progress-fill" id="expProgFill"></div></div>
+      <span class="status-text" id="statusText">READY · 导入照片文件夹或载入体验样片即可开始</span>
+    </div>
+    <div class="bottom-actions">
+      <button class="btn" id="btnCancel" disabled>取消</button>
+      <button class="btn btn-primary" id="btnExport">开始批量导出 (<span id="btnExpNum">0</span>)</button>
+    </div>
+  </footer>
+</div>
+
+<!-- Shortcuts Modal -->
+<div class="modal-backdrop" id="helpModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title"><span class="leica-jewel"></span>SII LAB M-5.0 · 快捷键</span>
+      <button class="btn btn-sm" id="btnCloseHelp">关闭</button>
+    </div>
+    <div class="kbd-grid">
+      <div class="kbd-item"><span>精选 / 废片 / 清除</span><span><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">U</span></span></div>
+      <div class="kbd-item"><span>上一张 / 下一张</span><span><span class="kbd">←</span> <span class="kbd">→</span></span></div>
+      <div class="kbd-item"><span>分屏前后对比</span><span class="kbd">V</span></div>
+      <div class="kbd-item"><span>对比原图</span><span class="kbd">Space</span></div>
+      <div class="kbd-item"><span>100% 局部放大镜</span><span class="kbd">Z</span></div>
+      <div class="kbd-item"><span>裁剪辅助网格</span><span class="kbd">C</span></div>
+      <div class="kbd-item"><span>单张独立微调</span><span class="kbd">O</span></div>
+      <div class="kbd-item"><span>撤销 / 重做</span><span><span class="kbd">Ctrl+Z</span> <span class="kbd">Y</span></span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Large-Roll Smart Proxy Prompt Modal (200-400+ shoots) -->
+<div class="modal-backdrop" id="proxyPromptModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title"><span class="leica-jewel"></span>批量导入性能优化 · 智能代理</span>
+    </div>
+    <p id="proxyPromptDesc" style="font-size:12.5px;color:var(--ink-sub);line-height:1.68;margin-bottom:14px;">
+      检测到导入大量照片。开启智能代理可在后台低优先级预渲染轻量预览图，确保选片与调色全程丝滑不卡顿；可随时关闭复原原片，导出始终 100% 原片画质。
+    </p>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <button class="btn btn-primary" id="btnPromptStd" style="width:100%;height:34px;">开启标准代理 1280px（推荐）</button>
+      <button class="btn" id="btnPromptFast" style="width:100%;height:32px;">开启极速代理 800px（老机 / 核显轻薄本）</button>
+      <button class="btn" id="btnPromptOff" style="width:100%;height:30px;color:var(--ink-dim);">暂不开代理（直驱原片）</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script type="module" src="src/js/main.js?v=5.0.6"></script>
+</body>
+</html>

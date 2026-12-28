@@ -6,13 +6,40 @@ if not exist "%CSC%" (
     pause
     exit /b 1
 )
-set "APPDIR=%LOCALAPPDATA%\SiiPhotoStudio_App"
+set "APPDIR=%LOCALAPPDATA%\SiiPhotoStudio_M5"
 if not exist "%APPDIR%" mkdir "%APPDIR%"
 taskkill /f /im "萨传修图水印助手.exe" >nul 2>nul && ping -n 2 127.0.0.1 >nul
-echo Building SiiPhotoStudio to %APPDIR% ...
+echo Building PhotoWatermarkStudio 5.0 (SII LAB M-5.0) to %APPDIR% ...
 copy /y "%~dp0src\app.ico" "%APPDIR%\app.ico" >nul
-pushd "%~dp0src"
-"%CSC%" /nologo /unsafe /platform:x64 /target:winexe /optimize+ /r:System.Web.Extensions.dll /win32icon:app.ico /resource:ui_v4.html,ui.html /resource:clean_wm_white.png,wm_white.png /resource:clean_wm_black.png,wm_black.png /resource:clean_wm_white_simple.png,wm_white_simple.png /resource:clean_wm_black_simple.png,wm_black_simple.png /out:"%APPDIR%\萨传修图水印助手.exe" SiiPhotoStudioV4.cs
+pushd "%~dp0"
+"%CSC%" /nologo /platform:x64 /target:winexe /optimize+ /win32icon:src\app.ico ^
+  /resource:index.html,index.html ^
+  /resource:manifest.json,manifest.json ^
+  /resource:sw.js,sw.js ^
+  /resource:src\css\theme_v5.css,src/css/theme_v5.css ^
+  /resource:src\js\main.js,src/js/main.js ^
+  /resource:src\js\state.js,src/js/state.js ^
+  /resource:src\js\gl\shaders.js,src/js/gl/shaders.js ^
+  /resource:src\js\gl\gpu-engine.js,src/js/gl/gpu-engine.js ^
+  /resource:src\js\engine\curve.js,src/js/engine/curve.js ^
+  /resource:src\js\engine\lut-cube.js,src/js/engine/lut-cube.js ^
+  /resource:src\js\engine\colormatch.js,src/js/engine/colormatch.js ^
+  /resource:src\js\engine\recipes.js,src/js/engine/recipes.js ^
+  /resource:src\js\engine\exif.js,src/js/engine/exif.js ^
+  /resource:src\js\engine\watermark.js,src/js/engine/watermark.js ^
+  /resource:src\js\engine\zip.js,src/js/engine/zip.js ^
+  /resource:src\js\engine\exporter.js,src/js/engine/exporter.js ^
+  /resource:src\js\engine\cull-manager.js,src/js/engine/cull-manager.js ^
+  /resource:src\js\engine\proxy-manager.js,src/js/engine/proxy-manager.js ^
+  /resource:src\js\workers\cull-worker.js,src/js/workers/cull-worker.js ^
+  /resource:assets\watermarks\clean_wm_white.png,assets/watermarks/clean_wm_white.png ^
+  /resource:assets\watermarks\clean_wm_white_simple.png,assets/watermarks/clean_wm_white_simple.png ^
+  /resource:assets\watermarks\clean_wm_black.png,assets/watermarks/clean_wm_black.png ^
+  /resource:assets\watermarks\clean_wm_black_simple.png,assets/watermarks/clean_wm_black_simple.png ^
+  /resource:assets\demo\auditorium.jpg,assets/demo/auditorium.jpg ^
+  /resource:assets\demo\campus.jpg,assets/demo/campus.jpg ^
+  /resource:assets\demo\concert.jpg,assets/demo/concert.jpg ^
+  /out:"%APPDIR%\萨传修图水印助手.exe" src\SiiPhotoStudioV5.cs
 set "ERR=%errorlevel%"
 popd
 if not "%ERR%"=="0" (

@@ -1,0 +1,16 @@
+{
+  "name": "SII LAB M-5.0 · PhotoWatermarkStudio",
+  "short_name": "SII LAB 5.0",
+  "description": "零依赖跨平台硬件加速批量修图、智能选片、参考图配色迁移与自适应水印暗房",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#131211",
+  "theme_color": "#1d1b18",
+  "icons": [
+    {
+      "src": "assets/watermarks/clean_wm_white_simple.png",
+      "sizes": "412x417",
+      "type": "image/png"
+    }
+  ]
+}
