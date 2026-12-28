@@ -58,6 +58,7 @@ uniform vec4 uP2; // vibrance, mono, clarity, sharpen
 uniform vec4 uP3; // fade, vig, grain, lutStrength
 uniform vec4 uP4; // angleRad, aspect, bypass, invW
 uniform vec4 uP5; // invH, autoEvDelta, autoWarmDelta, lutSize
+uniform vec4 uCrop; // x, y, w, h
 
 vec3 sampleLut33(vec3 c) {
   c = clamp(c, 0.0, 1.0);
@@ -82,7 +83,7 @@ float hash12(vec2 p) {
 }
 
 void main() {
-  vec2 uv = vUv;
+  vec2 uv = uCrop.xy + vUv * uCrop.zw;
 
   float bypass = uP4.z;
   vec2 sampleUv = uv;
@@ -261,6 +262,7 @@ struct Params {
   p3: vec4f, // fade, vig, grain, lutStrength
   p4: vec4f, // angleRad, aspect, bypass, invW
   p5: vec4f, // invH, autoEvDelta, autoWarmDelta, lutSize
+  crop: vec4f, // x, y, w, h
 };
 @group(0) @binding(0) var uSamp: sampler;
 @group(0) @binding(1) var uImage: texture_2d<f32>;
@@ -292,7 +294,7 @@ fn hash12(p: vec2f) -> f32 {
 
 @fragment
 fn fs_main(in: VSOut) -> @location(0) vec4f {
-  let uv = in.uv;
+  let uv = uP.crop.xy + in.uv * uP.crop.zw;
   let bypass = uP.p4.z;
   var sampleUv = uv;
   if (bypass < 0.5 && abs(uP.p4.x) > 0.0005) {

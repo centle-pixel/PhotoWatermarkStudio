@@ -56,8 +56,8 @@ function createGLProgram(gl, vsSrc, fsSrc) {
   return prog;
 }
 
-function packUniforms(tone, imgW, imgH, bypass = false, lutStrength = 0, autoEvDelta = 0, autoWarmDelta = 0, lutSize = LUT_SIZE) {
-  const arr = new Float32Array(24);
+function packUniforms(tone, imgW, imgH, bypass = false, lutStrength = 0, autoEvDelta = 0, autoWarmDelta = 0, lutSize = LUT_SIZE, cropRect = null) {
+  const arr = new Float32Array(28);
   const evMul = Math.pow(2, (tone.ev || 0) / 100);
   const contrast = 1 + (tone.contrast || 0) / 100;
   // p0: evMul, contrast, highlights, shadows
@@ -90,6 +90,18 @@ function packUniforms(tone, imgW, imgH, bypass = false, lutStrength = 0, autoEvD
   arr[21] = autoEvDelta;
   arr[22] = autoWarmDelta;
   arr[23] = lutSize;
+  // crop: x, y, w, h
+  if (cropRect && cropRect.w > 0.02 && cropRect.h > 0.02) {
+    arr[24] = cropRect.x;
+    arr[25] = cropRect.y;
+    arr[26] = cropRect.w;
+    arr[27] = cropRect.h;
+  } else {
+    arr[24] = 0;
+    arr[25] = 0;
+    arr[26] = 1;
+    arr[27] = 1;
+  }
   return arr;
 }
 
@@ -261,7 +273,7 @@ export class GpuEngine {
     });
 
     this.gpuPass1Buf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.gpuPass2Buf = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.gpuPass2Buf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
     this.gpuCurveTex = device.createTexture({
       size: [256, 1], format: 'rgba8unorm',
@@ -512,24 +524,31 @@ export class GpuEngine {
     });
   }
 
-  renderNow({ key, tone, bypass = false, lutStrength = 0, autoEvDelta = 0, autoWarmDelta = 0, onAfterDraw }) {
+  renderNow({ key, tone, bypass = false, lutStrength = 0, autoEvDelta = 0, autoWarmDelta = 0, cropRect = null, onAfterDraw }) {
     const entry = this.lru.get(key);
     if (!entry || !this.canvas) return false;
     this.currentKey = key;
 
-    // Fit canvas backing dimensions to photo aspect within max stage display size
+    // Fit canvas backing dimensions to cropped photo aspect within max stage display size
+    const cr = (cropRect && cropRect.w > 0.02 && cropRect.h > 0.02)
+      ? cropRect
+      : { x: 0, y: 0, w: 1, h: 1 };
+    const effW = Math.max(64, Math.round(entry.w * cr.w));
+    const effH = Math.max(64, Math.round(entry.h * cr.h));
     const maxW = 1280, maxH = 760;
-    const ratio = entry.w / Math.max(1, entry.h);
-    let cw = Math.min(entry.w, maxW);
+    const ratio = effW / Math.max(1, effH);
+    let cw = Math.min(effW, maxW);
     let ch = Math.round(cw / ratio);
     if (ch > maxH) { ch = maxH; cw = Math.round(ch * ratio); }
+    cw = Math.max(64, cw);
+    ch = Math.max(64, ch);
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw;
       this.canvas.height = ch;
     }
 
     this._flushLuts();
-    const uni = packUniforms(tone, entry.w, entry.h, bypass, lutStrength, autoEvDelta, autoWarmDelta, this.lutSize);
+    const uni = packUniforms(tone, entry.w, entry.h, bypass, lutStrength, autoEvDelta, autoWarmDelta, this.lutSize, cr);
 
     if (this.backend === 'WebGPU' && this.gpuDevice) {
       const dev = this.gpuDevice;
@@ -574,6 +593,7 @@ export class GpuEngine {
       gl.uniform4fv(gl.getUniformLocation(this.glProg2, 'uP3'), uni.subarray(12, 16));
       gl.uniform4fv(gl.getUniformLocation(this.glProg2, 'uP4'), uni.subarray(16, 20));
       gl.uniform4fv(gl.getUniformLocation(this.glProg2, 'uP5'), uni.subarray(20, 24));
+      gl.uniform4fv(gl.getUniformLocation(this.glProg2, 'uCrop'), uni.subarray(24, 28));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
@@ -671,6 +691,7 @@ export class GpuEngine {
     const p2uP3 = gl.getUniformLocation(prog2, 'uP3');
     const p2uP4 = gl.getUniformLocation(prog2, 'uP4');
     const p2uP5 = gl.getUniformLocation(prog2, 'uP5');
+    const p2uCrop = gl.getUniformLocation(prog2, 'uCrop');
 
     return {
       render(bitmap, tone, curveRGBA, lut2D, lutSize = LUT_SIZE, lutStrength = 0, autoEvDelta = 0, autoWarmDelta = 0, targetMaxEdge = 0) {
@@ -732,6 +753,7 @@ export class GpuEngine {
         gl.uniform4fv(p2uP3, uni.subarray(12, 16));
         gl.uniform4fv(p2uP4, uni.subarray(16, 20));
         gl.uniform4fv(p2uP5, uni.subarray(20, 24));
+        gl.uniform4fv(p2uCrop, uni.subarray(24, 28));
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
         const out = document.createElement('canvas');

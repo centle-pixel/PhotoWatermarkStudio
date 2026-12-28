@@ -399,7 +399,10 @@ export function initMobileController(api) {
         $('btnResetCrop').click();
         openSheet('crop');
       };
-      $('mobCropDone').onclick = closeSheet;
+      $('mobCropDone').onclick = () => {
+        api.setCropMode?.(false);
+        closeSheet();
+      };
     } else if (type === 'wm') {
       const p = state.photos[state.activeIdx];
       const skipped = !!(p && state.wmSkippedIds.has(p.id));

@@ -375,6 +375,7 @@
             <button class="btn btn-sm btn-flex" id="btnResetAngle">水平归正</button>
             <button class="btn btn-sm btn-flex" id="btnResetCrop">重置裁剪</button>
           </div>
+          <button class="btn btn-sm btn-primary" id="btnApplyCrop" style="width:100%;">✓ 完成裁剪（预览成片视图）</button>
         </div>
       </section>
     </div>
@@ -674,6 +675,7 @@
           <div class="crop-handle ch-w" data-h="w" title="拖动调整左边"></div>
           <div class="crop-handle ch-e" data-h="e" title="拖动调整右边"></div>
           <span class="crop-dim-badge" id="cropDimBadge"></span>
+          <button type="button" class="crop-done-btn" id="btnCropDoneFloat" title="应用裁剪并缩小至成片视图 (Enter)">✓ 完成裁剪</button>
         </div>
         <div class="skipped-banner" id="skipBanner">SKIPPED · 已标记废片</div>
         <div class="wm-auto-pill" id="wmAutoBadge">AUTO WM</div>

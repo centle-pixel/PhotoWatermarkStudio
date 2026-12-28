@@ -190,18 +190,67 @@ function hasActiveCrop(tone) {
   return !!(r && (r.x > 0.001 || r.y > 0.001 || r.w < 0.999 || r.h < 0.999));
 }
 
+function getFullPhotoDims(p) {
+  const entry = gpu.lru.get(gpu.currentKey);
+  const pc = $('previewCanvas');
+  return {
+    w: p?.naturalWidth || entry?.w || pc.width || 1600,
+    h: p?.naturalHeight || entry?.h || pc.height || 1000,
+  };
+}
+
+function getAppliedCrop(tone, fullW, fullH) {
+  if (cropMode) return null;
+  const ratio = tone?.cropRatio || 'free';
+  if (!hasActiveCrop(tone) && ratio === 'free') return null;
+  const r = computeCropRect(fullW, fullH, ratio, tone?.cropRect);
+  if (r.x <= 0.001 && r.y <= 0.001 && r.w >= 0.999 && r.h >= 0.999) return null;
+  return r;
+}
+
+function setCropMode(on, silent = false) {
+  const next = !!on;
+  cropMode = next;
+  wmDirty = true;
+  if (next) {
+    viewZoom = 1; panX = 0; panY = 0;
+    applyViewportTransform();
+  }
+  syncAllDials();
+  renderCurrent(true);
+  if (!silent && state.photos.length) {
+    if (next) {
+      const ratio = getActiveTone(state).cropRatio || 'free';
+      showToast(ratio === 'free' ? '自由裁剪已开启：拖动四角、四边或直接在图内拉框' : `拖动四角缩放 ${ratio} 裁切框，拖动框内平移构图`);
+    } else {
+      const p = state.photos[state.activeIdx];
+      const full = getFullPhotoDims(p);
+      if (getAppliedCrop(getActiveTone(state), full.w, full.h)) {
+        showToast('已应用裁剪，视图已缩至成片范围（按 C 可再次微调）');
+      }
+    }
+  }
+}
+
 function updateCropOverlay() {
   const ov = $('cropOverlay');
-  const pc = $('previewCanvas');
   const tone = getActiveTone(state);
+  const p = state.photos[state.activeIdx];
+  const full = getFullPhotoDims(p);
   const ratio = tone.cropRatio || 'free';
-  const active = hasActiveCrop(tone) || ratio !== 'free';
-  const shouldShow = cropMode || active;
+  const hasCrop = hasActiveCrop(tone) || ratio !== 'free';
+  const applied = (() => {
+    if (!hasCrop) return false;
+    const rr = computeCropRect(full.w, full.h, ratio, tone.cropRect);
+    return rr.x > 0.001 || rr.y > 0.001 || rr.w < 0.999 || rr.h < 0.999;
+  })();
+  const shouldShow = cropMode && state.photos.length > 0;
   ov.classList.toggle('show', shouldShow);
-  ov.classList.toggle('handles-hidden', !cropMode && active);
+  ov.classList.remove('handles-hidden');
   $('btnCrop').classList.toggle('active', cropMode);
-  if (!shouldShow || !pc.width || !pc.height) return;
-  const rect = computeCropRect(pc.width, pc.height, ratio, tone.cropRect);
+  $('btnCrop').classList.toggle('cropped', !cropMode && applied);
+  if (!shouldShow) return;
+  const rect = computeCropRect(full.w, full.h, ratio, tone.cropRect);
   ov.classList.toggle('full-frame', rect.w >= 0.995 && rect.h >= 0.995);
   const top = (rect.y * 100).toFixed(2);
   const left = (rect.x * 100).toFixed(2);
@@ -210,11 +259,8 @@ function updateCropOverlay() {
   ov.style.inset = `${top}% ${right}% ${bottom}% ${left}%`;
   const badge = $('cropDimBadge');
   if (badge) {
-    const p = state.photos[state.activeIdx];
-    const natW = p?.naturalWidth || pc.width;
-    const natH = p?.naturalHeight || pc.height;
-    const cw = Math.round(natW * rect.w);
-    const ch = Math.round(natH * rect.h);
+    const cw = Math.round(full.w * rect.w);
+    const ch = Math.round(full.h * rect.h);
     badge.textContent = `${cw} × ${ch} · ${ratio === 'free' ? '自由' : ratio}`;
   }
 }
@@ -644,6 +690,9 @@ async function renderCurrent(immediate = false) {
     curvesDirty = false;
   }
 
+  const full = getFullPhotoDims(p);
+  const appliedCrop = getAppliedCrop(rs.tone, full.w, full.h);
+
   const payload = {
     key,
     tone: rs.tone,
@@ -651,6 +700,7 @@ async function renderCurrent(immediate = false) {
     lutStrength: activeLutStrength,
     autoEvDelta: rs.autoEvDelta,
     autoWarmDelta: rs.autoWarmDelta,
+    cropRect: appliedCrop,
     onAfterDraw: (gpuCanvas) => {
       drawOverlayWatermark(gpuCanvas, p, rs.skipWm);
       updateCropOverlay();
@@ -660,7 +710,7 @@ async function renderCurrent(immediate = false) {
   if (immediate) gpu.renderNow(payload);
   else gpu.requestRender(payload);
 
-  // Split original comparison canvas (aligned with straighten angle)
+  // Split original comparison canvas (aligned with applied crop & straighten angle)
   const oc = $('origCanvas');
   if (splitMode) {
     const srcImg = await loadOrigThumbnail(p);
@@ -669,12 +719,15 @@ async function renderCurrent(immediate = false) {
       octx.save();
       octx.fillStyle = '#0c0b0a';
       octx.fillRect(0, 0, oc.width, oc.height);
+      const cr = appliedCrop || { x: 0, y: 0, w: 1, h: 1 };
+      const fullW = oc.width / cr.w;
+      const fullH = oc.height / cr.h;
       const ang = ((rs.tone.angle || 0) * Math.PI) / 180;
       const sc = 1 + Math.abs(Math.sin(ang)) * 0.44;
-      octx.translate(oc.width / 2, oc.height / 2);
+      octx.translate(-cr.x * fullW + fullW / 2, -cr.y * fullH + fullH / 2);
       octx.rotate(ang);
       octx.scale(sc, sc);
-      octx.drawImage(srcImg, -oc.width / 2, -oc.height / 2, oc.width, oc.height);
+      octx.drawImage(srcImg, -fullW / 2, -fullH / 2, fullW, fullH);
       octx.restore();
     }
     oc.style.display = 'block';
@@ -1123,10 +1176,9 @@ function bindEvents() {
       if (!sec) return;
       const willOpen = sec.classList.contains('collapsed');
       sec.classList.toggle('collapsed');
-      if (h.dataset.sec === 'sec-crop' && willOpen && state.photos.length) {
-        cropMode = true;
-        updateCropOverlay();
-        showToast('已开启裁剪框：拖动四角、四边或直接在图内拉框');
+      if (h.dataset.sec === 'sec-crop' && state.photos.length) {
+        if (willOpen) setCropMode(true);
+        else if (cropMode) setCropMode(false, true);
       }
     };
   });
@@ -1238,12 +1290,12 @@ function bindEvents() {
     const t = getActiveTone(state);
     t.cropRect = null;
     t.cropRatio = 'free';
-    cropMode = false;
-    syncAllDials();
-    updateCropOverlay();
+    setCropMode(false, true);
     pushUndoLater();
     showToast('已重置裁剪范围');
   };
+  $('btnApplyCrop').onclick = () => setCropMode(false);
+  $('btnCropDoneFloat').onclick = (e) => { e.stopPropagation(); setCropMode(false); };
 
   // Curve editor
   $('btnToggleCurve').onclick = (e) => {
@@ -1561,15 +1613,7 @@ function bindEvents() {
   $('btnNext').onclick = () => selectPhoto((state.activeIdx + 1) % Math.max(1, state.photos.length));
   $('btnSplit').onclick = (e) => { splitMode = !splitMode; e.currentTarget.classList.toggle('active', splitMode); renderCurrent(true); };
   $('btnOrig').onclick = (e) => { origMode = !origMode; e.currentTarget.classList.toggle('active', origMode); renderCurrent(true); };
-  $('btnCrop').onclick = () => {
-    cropMode = !cropMode;
-    syncAllDials();
-    updateCropOverlay();
-    if (cropMode && state.photos.length) {
-      const ratio = getActiveTone(state).cropRatio || 'free';
-      showToast(ratio === 'free' ? '自由裁剪已开启：拖动四角或四边调整范围' : `拖动四角缩放 ${ratio} 裁切框，拖动框内平移构图`);
-    }
-  };
+  $('btnCrop').onclick = () => setCropMode(!cropMode);
   $('btnLoupe').onclick = async (e) => {
     loupeMode = !loupeMode;
     e.currentTarget.classList.toggle('active', loupeMode);
@@ -1643,10 +1687,14 @@ function bindEvents() {
     const p = state.photos[state.activeIdx];
     const origBmp = (p && origLoupeCache.photoId === p.id) ? origLoupeCache.bitmap : null;
     if (origBmp) {
+      const full = getFullPhotoDims(p);
+      const cr = getAppliedCrop(getActiveTone(state), full.w, full.h) || { x: 0, y: 0, w: 1, h: 1 };
+      const srcNx = cr.x + nx * cr.w;
+      const srcNy = cr.y + ny * cr.h;
       const patchW = Math.min(196, origBmp.width);
       const patchH = Math.min(196, origBmp.height);
-      const sx = Math.max(0, Math.min(origBmp.width - patchW, Math.round(nx * origBmp.width - patchW / 2)));
-      const sy = Math.max(0, Math.min(origBmp.height - patchH, Math.round(ny * origBmp.height - patchH / 2)));
+      const sx = Math.max(0, Math.min(origBmp.width - patchW, Math.round(srcNx * origBmp.width - patchW / 2)));
+      const sy = Math.max(0, Math.min(origBmp.height - patchH, Math.round(srcNy * origBmp.height - patchH / 2)));
       lctx.drawImage(origBmp, sx, sy, patchW, patchH, 0, 0, 196, 196);
       $('loupeTag').textContent = '100% ORIGINAL';
     } else if (p) {
@@ -1742,18 +1790,19 @@ function bindEvents() {
     b.onclick = () => {
       const ratio = b.dataset.ratio;
       const tone = getActiveTone(state);
-      const pc = $('previewCanvas');
+      const full = getFullPhotoDims(state.photos[state.activeIdx]);
       tone.cropRatio = ratio;
       cropMode = true;
+      wmDirty = true;
       if (ratio === 'free') {
         if (!tone.cropRect) tone.cropRect = { x: 0, y: 0, w: 1, h: 1 };
         showToast('自由裁剪已开启：拖动四角或四边调整范围');
       } else {
-        tone.cropRect = computeCropRect(pc.width || 1600, pc.height || 1000, ratio, null);
+        tone.cropRect = computeCropRect(full.w, full.h, ratio, null);
         showToast(`已设定裁剪比例 ${ratio}（可拖动四角缩放或移动构图）`);
       }
       syncAllDials();
-      updateCropOverlay();
+      renderCurrent(true);
       pushUndoLater();
     };
   });
@@ -1761,8 +1810,15 @@ function bindEvents() {
   // Interactive 8-handle crop box dragging (free, locked aspect ratio & drag-to-draw on full frame)
   const cropOv = $('cropOverlay');
   let cropDrag = null;
+  cropOv.addEventListener('dblclick', (e) => {
+    if (!cropMode) return;
+    if (e.target.closest('.crop-handle') || e.target.closest('.crop-done-btn')) return;
+    e.stopPropagation();
+    setCropMode(false);
+  });
   cropOv.addEventListener('pointerdown', (e) => {
     if (!cropMode || !state.photos.length) return;
+    if (e.target.closest('.crop-done-btn')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const pc = $('previewCanvas');
     const boxRect = pc.getBoundingClientRect();
@@ -1771,7 +1827,8 @@ function bindEvents() {
     e.preventDefault();
     let handle = e.target.closest('.crop-handle')?.dataset.h || 'move';
     const tone = getActiveTone(state);
-    const r0 = computeCropRect(pc.width, pc.height, tone.cropRatio, tone.cropRect);
+    const full = getFullPhotoDims(state.photos[state.activeIdx]);
+    const r0 = computeCropRect(full.w, full.h, tone.cropRatio, tone.cropRect);
     const ax = Math.max(0, Math.min(1, (e.clientX - boxRect.left) / boxRect.width));
     const ay = Math.max(0, Math.min(1, (e.clientY - boxRect.top) / boxRect.height));
     // Dragging inside a full uncropped frame draws a new crop box immediately instead of dead-clamping move!
@@ -2014,6 +2071,7 @@ function bindEvents() {
     else if (k === 'v') $('btnSplit').click();
     else if (k === 'z' && !e.ctrlKey) $('btnLoupe').click();
     else if (k === 'c') $('btnCrop').click();
+    else if (k === 'enter' && cropMode) { e.preventDefault(); setCropMode(false); }
     else if (k === 'o') $('btnOverride').click();
     else if (k === ' ') { e.preventDefault(); $('btnOrig').click(); }
     else if (e.ctrlKey && k === 'z') { e.preventDefault(); $('btnUndo').click(); }
@@ -2058,6 +2116,7 @@ async function init() {
     snapshotHistory: () => snapshotHistory(state),
     showToast,
     setOrigMode: (on) => { origMode = !!on; renderCurrent(true); },
+    setCropMode,
     refreshProxyStats,
     beginInteraction,
     endInteraction: () => endInteraction(false),
