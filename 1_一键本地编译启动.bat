@@ -9,7 +9,7 @@ if not exist "%CSC%" (
 set "APPDIR=%LOCALAPPDATA%\SiiPhotoStudio_M5"
 if not exist "%APPDIR%" mkdir "%APPDIR%"
 taskkill /f /im "萨传修图水印助手.exe" >nul 2>nul && ping -n 2 127.0.0.1 >nul
-echo Building PhotoWatermarkStudio 5.1 (SII LAB M-5.1) to %APPDIR% ...
+echo Building PhotoWatermarkStudio 5.1.1 (SII LAB M-5.1) to %APPDIR% ...
 copy /y "%~dp0src\app.ico" "%APPDIR%\app.ico" >nul
 pushd "%~dp0"
 "%CSC%" /nologo /platform:x64 /target:winexe /optimize+ /win32icon:src\app.ico ^
@@ -51,7 +51,8 @@ if not "%ERR%"=="0" (
     pause
     exit /b %ERR%
 )
-powershell -NoProfile -Command "$ws=New-Object -ComObject WScript.Shell; $desk=[Environment]::GetFolderPath('Desktop'); foreach($p in @((Join-Path $desk '萨传修图水印助手.lnk'),'%~dp0萨传修图水印助手.lnk')){ if(Test-Path $p){ Remove-Item $p -Force }; $sc=$ws.CreateShortcut($p); $sc.TargetPath='%APPDIR%\萨传修图水印助手.exe'; $sc.WorkingDirectory='%APPDIR%'; $sc.IconLocation='%APPDIR%\app.ico,0'; $sc.Save() }" >nul 2>nul
+set "PKGDIR=%~dp0"
+powershell -NoProfile -Command "$ws=New-Object -ComObject WScript.Shell; $desk=[Environment]::GetFolderPath('Desktop'); $app=$env:APPDIR; $pkg=$env:PKGDIR; foreach($p in @((Join-Path $desk '萨传修图水印助手.lnk'),(Join-Path $pkg '萨传修图水印助手.lnk'))){ if(Test-Path $p){ Remove-Item $p -Force }; $sc=$ws.CreateShortcut($p); $sc.TargetPath=(Join-Path $app '萨传修图水印助手.exe'); $sc.WorkingDirectory=$app; $sc.IconLocation=(Join-Path $app 'app.ico')+',0'; $sc.Save() }" >nul 2>nul
 echo [OK] Installed to: "%APPDIR%\萨传修图水印助手.exe"
 echo [OK] Created Desktop shortcut with icon: 萨传修图水印助手.lnk
 start "" "%APPDIR%\萨传修图水印助手.exe"

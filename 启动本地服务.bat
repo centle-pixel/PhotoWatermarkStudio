@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title SII LAB M-5.0 - PhotoWatermarkStudio
+title SII LAB M-5.1 - PhotoWatermarkStudio
 set PORT=5050
 cd /d "%~dp0"
 
@@ -19,7 +19,7 @@ if %errorlevel%==0 (
 )
 
 echo.
-echo   SII LAB M-5.0 · PhotoWatermarkStudio
+echo   SII LAB M-5.1 · PhotoWatermarkStudio
 echo   正在启动本地服务: http://127.0.0.1:%PORT%/
 echo   按 Ctrl+C 关闭服务
 echo.
