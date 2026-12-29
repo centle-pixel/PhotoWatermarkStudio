@@ -2145,6 +2145,126 @@ async function init() {
 
   // Desktop launcher heartbeat & native export folder (active only when launched via SiiPhotoStudio .exe)
   if (isDesktopExe) {
+    document.body.classList.add('desktop-app');
+    // Suppress browser shortcuts (refresh/print/save/find/page-zoom) so desktop app feels native
+    window.addEventListener('keydown', (e) => {
+      const k = (e.key || '').toLowerCase();
+      if (e.key === 'F5' || (e.ctrlKey && ['r', 'p', 's', 'f', 'g', 'u'].includes(k))) {
+        e.preventDefault();
+      }
+    }, true);
+    window.addEventListener('wheel', (e) => {
+      if (e.ctrlKey && !e.target.closest('#viewport')) e.preventDefault();
+    }, { passive: false });
+  }
+
+  // Single reusable darkroom right-click context menu (zero per-thumbnail DOM overhead)
+  const ctxMenu = $('ctxMenu');
+  const hideCtxMenu = () => { if (ctxMenu) ctxMenu.classList.remove('show'); };
+  const openCtxMenu = (clientX, clientY, header, items) => {
+    if (!ctxMenu) return;
+    ctxMenu.innerHTML = '';
+    if (header) {
+      const hdr = document.createElement('div');
+      hdr.className = 'ctx-hdr';
+      hdr.textContent = header;
+      ctxMenu.appendChild(hdr);
+    }
+    for (const it of items) {
+      if (it === '-') {
+        const sep = document.createElement('div');
+        sep.className = 'ctx-sep';
+        ctxMenu.appendChild(sep);
+        continue;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ctx-item' + (it.active ? ' is-active' : '') + (it.danger ? ' is-danger' : '');
+      if (it.disabled) btn.disabled = true;
+      const lbl = document.createElement('span');
+      lbl.className = 'ctx-lbl';
+      lbl.textContent = it.label;
+      btn.appendChild(lbl);
+      if (it.kbd) {
+        const kbd = document.createElement('span');
+        kbd.className = 'ctx-kbd';
+        kbd.textContent = it.kbd;
+        btn.appendChild(kbd);
+      }
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        hideCtxMenu();
+        it.action();
+      };
+      ctxMenu.appendChild(btn);
+    }
+    ctxMenu.classList.add('show');
+    const mw = ctxMenu.offsetWidth || 200;
+    const mh = ctxMenu.offsetHeight || 220;
+    const x = Math.max(6, Math.min(window.innerWidth - mw - 6, clientX));
+    const y = Math.max(6, Math.min(window.innerHeight - mh - 6, clientY));
+    ctxMenu.style.left = `${x}px`;
+    ctxMenu.style.top = `${y}px`;
+  };
+
+  window.addEventListener('contextmenu', (e) => {
+    // Keep native copy/paste menu inside text inputs
+    if (e.target.closest('input, textarea')) return;
+    e.preventDefault();
+    if (isMobileViewport()) return;
+
+    const thumbEl = e.target.closest('.thumb-item');
+    const onCanvas = !!(e.target.closest('#previewFrame') || e.target.closest('#viewport'));
+    if (!thumbEl && !onCanvas) { hideCtxMenu(); return; }
+
+    let targetIdx = state.activeIdx;
+    if (thumbEl?.dataset?.pid) {
+      const foundIdx = state.photos.findIndex((x) => x.id === thumbEl.dataset.pid);
+      if (foundIdx >= 0) targetIdx = foundIdx;
+    }
+    const p = state.photos[targetIdx];
+    if (!p) { hideCtxMenu(); return; }
+
+    const ensureTarget = () => { if (state.activeIdx !== targetIdx) selectPhoto(targetIdx); };
+    const isRef = state.refAlignIdx === targetIdx;
+    const isOv = state.overrides.has(p.id);
+    const isWmSkip = state.wmSkippedIds.has(p.id);
+
+    const items = [
+      { label: p.status === 'pick' ? '取消精选' : '标为精选', kbd: 'P', active: p.status === 'pick', action: () => { ensureTarget(); p.status = p.status === 'pick' ? 'none' : 'pick'; updateInspectPanel(p); renderFilmstrip(); showToast(`${p.name} ${p.status === 'pick' ? '已标精选' : '已取消精选'}`); } },
+      { label: p.status === 'reject' ? '恢复照片' : '标为废片', kbd: 'X', active: p.status === 'reject', danger: p.status !== 'reject', action: () => { ensureTarget(); p.status = p.status === 'reject' ? 'none' : 'reject'; updateInspectPanel(p); renderFilmstrip(); showToast(`${p.name} ${p.status === 'reject' ? '已标废片' : '已恢复'}`); } },
+      { label: '清除标记', disabled: p.status === 'none', action: () => { ensureTarget(); p.status = 'none'; updateInspectPanel(p); renderFilmstrip(); showToast(`${p.name} 已清除标记`); } },
+      '-',
+    ];
+    if (onCanvas) {
+      items.push(
+        { label: '原图对比', kbd: 'Space', active: origMode, action: () => $('btnOrig').click() },
+        { label: '分屏对比', kbd: 'V', active: splitMode, action: () => $('btnSplit').click() },
+        { label: '100% 放大镜', kbd: 'Z', active: loupeMode, action: () => $('btnLoupe').click() },
+        { label: '裁剪 / 拉直', kbd: 'C', active: cropMode, action: () => setCropMode(!cropMode) },
+        { label: '重置视图缩放', kbd: '双击', disabled: viewZoom <= 1.01, action: () => { viewZoom = 1; panX = 0; panY = 0; applyViewportTransform(); } },
+        '-'
+      );
+    }
+    items.push(
+      { label: isRef ? '取消光线基准' : '设为光线基准', active: isRef, action: () => { ensureTarget(); $('btnAlignRef').click(); } },
+      { label: '单张独立微调', kbd: 'O', active: isOv, action: () => { ensureTarget(); $('btnOverride').click(); } },
+      { label: isWmSkip ? '恢复此张水印' : '跳过此张水印', active: isWmSkip, action: () => { ensureTarget(); $('btnWmSkipCur').click(); } },
+      '-',
+      { label: '导出当前单张', action: () => { ensureTarget(); const prevScope = activeExportScope; activeExportScope = 'cur'; Promise.resolve(window.__siiExecuteExport?.(null)).finally(() => { activeExportScope = prevScope; }); } }
+    );
+    if (isDesktopExe && desktopOutDir) {
+      items.push({ label: '打开导出目录', action: () => $('btnOpenOutDir').click() });
+    }
+    openCtxMenu(e.clientX, e.clientY, p.name, items);
+  });
+  window.addEventListener('pointerdown', (e) => { if (!e.target.closest('#ctxMenu')) hideCtxMenu(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideCtxMenu(); });
+  window.addEventListener('blur', hideCtxMenu);
+  window.addEventListener('resize', hideCtxMenu);
+  $('filmstrip')?.addEventListener('scroll', hideCtxMenu);
+
+  if (isDesktopExe) {
     // CRITICAL: disable Service Worker inside desktop .exe so rebuilt EXE assets ALWAYS take effect immediately!
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
