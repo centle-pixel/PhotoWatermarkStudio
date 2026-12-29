@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sii-lab-m5-v12';
+const CACHE_NAME = 'sii-lab-m5-v13';
 const APP_SHELL = [
   './',
   './index.html',

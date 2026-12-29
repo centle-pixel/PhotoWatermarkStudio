@@ -607,7 +607,7 @@
             <button class="seg-btn" data-gpu="low-power">优先核显</button>
           </div>
           <div class="hw-lock-hint" id="gpuLockHint">
-            提示：当前浏览器返回了集成核显。如需启用独显，可在 Windows 设置 → 屏幕 → 图形中为浏览器指定「高性能」。
+            提示：当前系统返回了集成核显。如需启用独显，可在 Windows 设置 → 屏幕 → 图形中为本应用指定「高性能」。
           </div>
         </div>
 
@@ -645,7 +645,7 @@
         <div class="vf-reticle"><span class="vf-reticle-dot"></span></div>
         <div class="vf-code">SII MEDIA · MACHINED DARKROOM</div>
         <div class="vf-title">拖入照片或选择文件夹开始冲洗</div>
-        <div class="vf-sub">WebGPU/WebGL2 双硬件加速 · OPFS 智能代理 · 多核选片 · 参考图配色迁移 · 官方自适应水印</div>
+        <div class="vf-sub">GPU 双引擎加速 · 本地高速缓存 · 多核智能选片 · 参考图配色迁移 · 自适应水印</div>
         <div class="vf-actions">
           <button class="btn btn-primary" id="btnVfFolder">选择照片文件夹</button>
           <button class="btn" id="btnVfFiles">选择单张 / 多张</button>
@@ -828,6 +828,7 @@
   </div>
 </div>
 
+<div class="ctx-menu" id="ctxMenu" role="menu"></div>
 <div class="toast" id="toast"></div>
 <script type="module" src="src/js/main.js?v=5.1.1"></script>
 </body>
