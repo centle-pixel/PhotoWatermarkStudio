@@ -15,8 +15,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("PhotoWatermarkStudio 5.1.1 (SII LAB M-5.1) - 桌面与移动端 Snapseed 风格硬件加速修图与自适应水印工坊")]
 [assembly: AssemblyCompany("SII Media · Surrey International Institute, DUFE")]
 [assembly: AssemblyProduct("PhotoWatermarkStudio 5.1.1 (SII LAB M-5.1)")]
-[assembly: AssemblyVersion("5.1.1.0")]
-[assembly: AssemblyFileVersion("5.1.1.0")]
+[assembly: AssemblyVersion("5.1.2.0")]
+[assembly: AssemblyFileVersion("5.1.2.0")]
 
 namespace SiiPhotoStudioM5
 {
@@ -677,8 +677,8 @@ namespace SiiPhotoStudioM5
                 try { Directory.CreateDirectory(profileDir); } catch { }
 
                 string extraFlags = browser.IndexOf("msedge", StringComparison.OrdinalIgnoreCase) >= 0
-                    ? " --disable-features=msEdgeSidebarV2"
-                    : "";
+                    ? " --disable-extensions --disable-sync --no-default-browser-check --disable-features=msEdgeSidebarV2,Translate"
+                    : " --disable-extensions --disable-sync --no-default-browser-check";
                 string args = string.Format(
                     "--app=\"{0}\" --window-size=1440,900 --user-data-dir=\"{1}\" --no-first-run{2}",
                     url, profileDir, extraFlags);
