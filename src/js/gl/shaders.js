@@ -191,9 +191,9 @@ void main() {
     col = col * (1.0 - uP3.x * 0.32) + vec3(uP3.x * 0.11, uP3.x * 0.11, uP3.x * 0.125);
   }
 
-  // Vignette
+  // Vignette (centered on the cropped output frame)
   if (uP3.y > 0.001) {
-    float d = length((uv - 0.5) * vec2(1.12, 1.0));
+    float d = length((vUv - 0.5) * vec2(1.12, 1.0));
     float v = smoothstep(0.32, 0.82, d);
     col *= 1.0 - v * uP3.y * 0.78;
   }
@@ -389,7 +389,7 @@ fn fs_main(in: VSOut) -> @location(0) vec4f {
     col = col * (1.0 - uP.p3.x * 0.32) + vec3f(uP.p3.x * 0.11, uP.p3.x * 0.11, uP.p3.x * 0.125);
   }
   if (uP.p3.y > 0.001) {
-    let d = length((uv - 0.5) * vec2f(1.12, 1.0));
+    let d = length((in.uv - 0.5) * vec2f(1.12, 1.0));
     let v = smoothstep(0.32, 0.82, d);
     col *= 1.0 - v * uP.p3.y * 0.78;
   }
