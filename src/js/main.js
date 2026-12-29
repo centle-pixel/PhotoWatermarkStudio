@@ -1,4 +1,18 @@
-// SII LAB M-5.0 (PhotoWatermarkStudio 5.0) Main Application Controller
+// SII LAB M-5.1 (PhotoWatermarkStudio 5.1.1) Main Application Controller
+const DESKTOP_TOKEN = new URLSearchParams(location.search).get('token') || '';
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function desktopFetch(url, opt = {}) {
+  const headers = new Headers(opt.headers || {});
+  if (DESKTOP_TOKEN) headers.set('X-SII-Token', DESKTOP_TOKEN);
+  return fetch(url, { ...opt, headers });
+}
 import { GpuEngine } from './gl/gpu-engine.js';
 import { WatermarkEngine } from './engine/watermark.js';
 import { ProxyManager, fmtBytes } from './engine/proxy-manager.js';
@@ -806,11 +820,11 @@ function renderFilmstrip() {
     const thumbUrl = p.thumbSrc || (state.photos.length <= 24 || !p.file ? p.src : '');
     d.className = `thumb-item ${thumbUrl ? '' : 'thumb-loading'} ${p._idx === state.activeIdx ? 'active' : ''} ${p.status === 'pick' ? 'picked' : ''} ${p.status === 'reject' ? 'rejected' : ''} ${isOv ? 'overridden' : ''}`;
     d.innerHTML = `
-      <img ${thumbUrl ? `src="${thumbUrl}"` : ''} alt="${p.name}" loading="lazy" decoding="async">
+      <img ${thumbUrl ? `src="${escHtml(thumbUrl)}"` : ''} alt="${escHtml(p.name)}" loading="lazy" decoding="async">
       ${p.best ? '<span class="thumb-crown">★</span>' : ''}
       ${p.status === 'pick' ? '<span class="thumb-badge tb-pick">P</span>' : ''}
       ${p.status === 'reject' ? '<span class="thumb-badge tb-rej">X</span>' : ''}
-      ${p.sharp != null ? `<span class="thumb-score">${p.sharp}</span>` : ''}
+      ${p.sharp != null ? `<span class="thumb-score">${escHtml(p.sharp)}</span>` : ''}
       <span class="thumb-code">${String(p._idx + 1).padStart(2, '0')}</span>
     `;
     d.onclick = () => selectPhoto(p._idx);
@@ -937,7 +951,7 @@ function renderCustomRecipes() {
   customRecipes.forEach((r, idx) => {
     const chip = document.createElement('button');
     chip.className = 'cp-chip';
-    chip.innerHTML = `<span>${r.name}</span><span class="cp-del" title="删除">×</span>`;
+    chip.innerHTML = `<span>${escHtml(r.name)}</span><span class="cp-del" title="删除">×</span>`;
     chip.onclick = (e) => {
       if (e.target.classList.contains('cp-del')) {
         e.stopPropagation();
@@ -1381,10 +1395,12 @@ function bindEvents() {
   $('btnExportJson').onclick = () => {
     const json = serializeRecipe(state.activeRecipeName, getActiveTone(state), getActiveCurves(state), state.cm);
     const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `${state.activeRecipeName || 'sii_recipe'}.sii-recipe.json`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
     showToast('已导出 .sii-recipe.json');
   };
   $('btnImportJson').onclick = () => $('recipeImportInput').click();
@@ -1503,10 +1519,12 @@ function bindEvents() {
       return [rr, gg, bb];
     }, `SII_LAB_M5_${state.activeRecipeName}`);
     const blob = new Blob([cubeStr], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `SII_LAB_${state.activeRecipeName || 'look'}.cube`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
     showToast('已导出标准 33³ .cube LUT');
   };
 
@@ -1961,7 +1979,7 @@ function bindEvents() {
   $('btnPickOutDir').onclick = async () => {
     if (!isDesktopExe) return;
     try {
-      const res = await fetch(`/__pick_dir?dir=${encodeURIComponent(desktopOutDir || '')}`, { method: 'POST' });
+      const res = await desktopFetch(`/__pick_dir?dir=${encodeURIComponent(desktopOutDir || '')}`, { method: 'POST' });
       const data = await res.json();
       if (data.ok && data.dir) {
         desktopOutDir = data.dir;
@@ -1973,7 +1991,7 @@ function bindEvents() {
   };
   $('btnOpenOutDir').onclick = async () => {
     if (!isDesktopExe) return;
-    await fetch(`/__open_dir?dir=${encodeURIComponent(desktopOutDir || '')}`, { method: 'POST' }).catch(() => {});
+    await desktopFetch(`/__open_dir?dir=${encodeURIComponent(desktopOutDir || '')}`, { method: 'POST' }).catch(() => {});
   };
 
   $('btnCancel').onclick = () => { exportAbort?.abort(); $('btnCancel').disabled = true; };
@@ -2039,8 +2057,10 @@ function bindEvents() {
                 : res.mode === 'batch-zip'
                   ? '分批 ZIP'
                   : 'ZIP 打包';
-        setStatus(`DONE · 已导出 ${res.exported} 张 · ${modeLbl}${res.fallbackNotice ? ` · ${res.fallbackNotice}` : ''}`);
-        showToast(res.fallbackNotice ? `已导出 ${res.exported} 张（${res.fallbackNotice}）` : `已导出 ${res.exported} 张（${modeLbl}）`);
+        const failCnt = res.failed?.length || 0;
+        const failPart = failCnt > 0 ? ` · 失败 ${failCnt} 张（详见导出清单.csv）` : '';
+        setStatus(`DONE · 已导出 ${res.exported} 张${failPart} · ${modeLbl}${res.fallbackNotice ? ` · ${res.fallbackNotice}` : ''}`);
+        showToast(res.fallbackNotice ? `已导出 ${res.exported} 张${failPart}（${res.fallbackNotice}）` : `已导出 ${res.exported} 张${failPart}（${modeLbl}）`);
         if (res.mode === 'desktop-folder') $('btnOpenOutDir').classList.add('btn-primary');
       }
     } catch (err) {
@@ -2132,7 +2152,7 @@ async function init() {
     if ('caches' in window) {
       caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
     }
-    fetch('/__desktop_info', { cache: 'no-store' })
+    desktopFetch('/__desktop_info', { cache: 'no-store' })
       .then((r) => r.json())
       .then((info) => {
         if (!desktopOutDir && info?.dir) desktopOutDir = info.dir;
@@ -2141,11 +2161,11 @@ async function init() {
         $('btnOpenOutDir').style.display = 'inline-flex';
       })
       .catch(() => {});
-    const ping = () => fetch('/__ping', { cache: 'no-store' }).catch(() => {});
+    const ping = () => desktopFetch('/__ping', { cache: 'no-store' }).catch(() => {});
     ping();
     setInterval(ping, 3000);
     window.addEventListener('pagehide', () => {
-      try { navigator.sendBeacon('/__bye'); } catch {}
+      try { navigator.sendBeacon(`/__bye?token=${encodeURIComponent(DESKTOP_TOKEN)}`); } catch {}
     });
   } else if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     // Register offline PWA service worker for browser / mobile deployments only

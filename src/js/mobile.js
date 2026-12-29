@@ -25,6 +25,14 @@ const GESTURE_PARAMS = [
 
 const POS_LABELS = ['左下', '右下', '左上', '右上'];
 const $ = (id) => document.getElementById(id);
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function presetCssFilter(tone) {
   const br = (1 + (tone.ev || 0) / 150).toFixed(2);
@@ -171,11 +179,11 @@ export function initMobileController(api) {
     const thumbSrc = p ? (p.thumbSrc || p.src) : 'assets/demo/concert.jpg';
     const all = [...BUILTIN_RECIPES, ...api.getCustomRecipes()];
     $('mobLooksRow').innerHTML = all.map((r) => `
-      <button class="mob-look-card ${state.activeRecipeId === r.id ? 'active' : ''}" data-rid="${r.id}">
+      <button class="mob-look-card ${state.activeRecipeId === r.id ? 'active' : ''}" data-rid="${escHtml(r.id)}">
         <div class="mob-look-thumb">
-          <img src="${thumbSrc}" style="filter:${presetCssFilter(r.tone || {})};" alt="${r.name}">
+          <img src="${escHtml(thumbSrc)}" style="filter:${presetCssFilter(r.tone || {})};" alt="${escHtml(r.name)}">
         </div>
-        <div class="mob-look-name">${r.name}</div>
+        <div class="mob-look-name">${escHtml(r.name)}</div>
       </button>
     `).join('');
     $('mobLooksRow').querySelectorAll('.mob-look-card').forEach((btn) => {
