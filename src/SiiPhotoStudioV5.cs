@@ -6,16 +6,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("萨传修图水印助手")]
-[assembly: AssemblyDescription("PhotoWatermarkStudio 5.1 (SII LAB M-5.1) - 桌面与移动端 Snapseed 风格硬件加速修图与自适应水印工坊")]
+[assembly: AssemblyDescription("PhotoWatermarkStudio 5.1.1 (SII LAB M-5.1) - 桌面与移动端 Snapseed 风格硬件加速修图与自适应水印工坊")]
 [assembly: AssemblyCompany("SII Media · Surrey International Institute, DUFE")]
-[assembly: AssemblyProduct("PhotoWatermarkStudio 5.1 (SII LAB M-5.1)")]
-[assembly: AssemblyVersion("5.1.0.0")]
-[assembly: AssemblyFileVersion("5.1.0.0")]
+[assembly: AssemblyProduct("PhotoWatermarkStudio 5.1.1 (SII LAB M-5.1)")]
+[assembly: AssemblyVersion("5.1.1.0")]
+[assembly: AssemblyFileVersion("5.1.1.0")]
 
 namespace SiiPhotoStudioM5
 {
@@ -102,6 +103,13 @@ namespace SiiPhotoStudioM5
     internal sealed class EmbeddedServer : IDisposable
     {
         private readonly Dictionary<string, byte[]> resources = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> AllowedSaveExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".jpg", ".jpeg", ".png", ".webp", ".avif", ".csv"
+        };
+        private readonly string defaultOutDir;
+        private readonly object dirLock = new object();
+        private string allowedOutDir;
         private TcpListener listener;
         private Thread acceptThread;
         private volatile bool stopping;
@@ -110,6 +118,7 @@ namespace SiiPhotoStudioM5
         private long byeAtTicks = 0;
 
         public int Port { get; private set; }
+        public string ApiToken { get; private set; }
         public int ResourceCount { get { return resources.Count; } }
         public bool ClientConnected { get { return clientConnected; } }
 
@@ -130,7 +139,78 @@ namespace SiiPhotoStudioM5
 
         public EmbeddedServer()
         {
+            byte[] rnd = new byte[16];
+            using (RandomNumberGenerator rng = RandomNumberGenerator.Create()) rng.GetBytes(rnd);
+            ApiToken = BitConverter.ToString(rnd).Replace("-", "").ToLowerInvariant();
+            defaultOutDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SII_LAB_成片");
+            allowedOutDir = defaultOutDir;
             LoadEmbeddedResources();
+        }
+
+        private bool IsAllowedDirectory(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Path.IsPathRooted(dir)) return false;
+            try
+            {
+                string cand = Path.GetFullPath(dir).TrimEnd('\\', '/') + "\\";
+                string defFull = Path.GetFullPath(defaultOutDir).TrimEnd('\\', '/') + "\\";
+                if (cand.StartsWith(defFull, StringComparison.OrdinalIgnoreCase)) return true;
+                string pick;
+                lock (dirLock) { pick = allowedOutDir; }
+                if (!string.IsNullOrEmpty(pick))
+                {
+                    string pickFull = Path.GetFullPath(pick).TrimEnd('\\', '/') + "\\";
+                    if (cand.StartsWith(pickFull, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private bool IsAuthorizedApi(string hdrToken, string qToken, string origin)
+        {
+            if (!string.Equals(hdrToken, ApiToken, StringComparison.Ordinal) &&
+                !string.Equals(qToken, ApiToken, StringComparison.Ordinal))
+                return false;
+            if (!string.IsNullOrEmpty(origin))
+            {
+                string expected = "http://127.0.0.1:" + Port;
+                if (!string.Equals(origin, expected, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+            return true;
+        }
+
+        private static string WriteBytesAtomic(string dir, string safeName, byte[] data, bool makeUnique)
+        {
+            Directory.CreateDirectory(dir);
+            string finalName = safeName;
+            string fullPath = Path.Combine(dir, finalName);
+            if (makeUnique && File.Exists(fullPath))
+            {
+                string stem = Path.GetFileNameWithoutExtension(safeName);
+                string ext = Path.GetExtension(safeName);
+                int idx = 1;
+                do
+                {
+                    finalName = stem + "_" + idx + ext;
+                    fullPath = Path.Combine(dir, finalName);
+                    idx++;
+                } while (File.Exists(fullPath));
+            }
+            string tmpPath = fullPath + "." + Process.GetCurrentProcess().Id + ".tmp";
+            try
+            {
+                File.WriteAllBytes(tmpPath, data);
+                if (File.Exists(fullPath)) File.Delete(fullPath);
+                File.Move(tmpPath, fullPath);
+                return finalName;
+            }
+            catch
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                throw;
+            }
         }
 
         private void LoadEmbeddedResources()
@@ -210,18 +290,39 @@ namespace SiiPhotoStudioM5
                     string reqLine = ReadAsciiLine(ns, 4096);
                     if (string.IsNullOrEmpty(reqLine)) return;
 
-                    // Drain request headers cleanly & capture Content-Length
+                    // Drain request headers cleanly & capture Host / Origin / X-SII-Token / Content-Length
                     string h;
                     int headerCount = 0;
                     long contentLength = 0;
+                    string hostHdr = null;
+                    string originHdr = null;
+                    string tokenHdr = null;
                     while (headerCount < 128 && (h = ReadAsciiLine(ns, 8192)) != null && h.Length > 0)
                     {
-                        if (h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                        int col = h.IndexOf(':');
+                        if (col > 0)
                         {
-                            long cl;
-                            if (long.TryParse(h.Substring(15).Trim(), out cl) && cl >= 0) contentLength = cl;
+                            string hk = h.Substring(0, col).Trim();
+                            string hv = h.Substring(col + 1).Trim();
+                            if (hk.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                            {
+                                long cl;
+                                if (long.TryParse(hv, out cl) && cl >= 0) contentLength = cl;
+                            }
+                            else if (hk.Equals("Host", StringComparison.OrdinalIgnoreCase)) hostHdr = hv;
+                            else if (hk.Equals("Origin", StringComparison.OrdinalIgnoreCase)) originHdr = hv;
+                            else if (hk.Equals("X-SII-Token", StringComparison.OrdinalIgnoreCase)) tokenHdr = hv;
                         }
                         headerCount++;
+                    }
+
+                    // Prevent DNS rebinding against loopback server
+                    if (!string.IsNullOrEmpty(hostHdr) &&
+                        !string.Equals(hostHdr, "127.0.0.1:" + Port, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(hostHdr, "localhost:" + Port, StringComparison.OrdinalIgnoreCase))
+                    {
+                        WriteResponse(ns, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Forbidden Host"), "no-store", false);
+                        return;
                     }
 
                     string[] parts = reqLine.Split(' ');
@@ -243,8 +344,17 @@ namespace SiiPhotoStudioM5
                         queryStr = target.Substring(qIdx + 1);
                         target = target.Substring(0, qIdx);
                     }
-                    target = Uri.UnescapeDataString(target);
-                    Dictionary<string, string> query = ParseQuery(queryStr);
+                    Dictionary<string, string> query;
+                    try
+                    {
+                        target = Uri.UnescapeDataString(target);
+                        query = ParseQuery(queryStr);
+                    }
+                    catch
+                    {
+                        WriteResponse(ns, 400, "Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Malformed URL"), "no-store", false);
+                        return;
+                    }
 
                     bool isHead = (method == "HEAD");
                     if (method != "GET" && method != "HEAD" && method != "POST")
@@ -253,7 +363,19 @@ namespace SiiPhotoStudioM5
                         return;
                     }
 
-                    // Read POST body cleanly up to 100 MB
+                    // Authenticate all privileged /__* endpoints
+                    if (target.StartsWith("/__", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string qToken = "";
+                        query.TryGetValue("token", out qToken);
+                        if (!IsAuthorizedApi(tokenHdr, qToken, originHdr))
+                        {
+                            WriteResponse(ns, 403, "Forbidden", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Unauthorized\"}"), "no-store", false);
+                            return;
+                        }
+                    }
+
+                    // Read POST body cleanly up to 100 MB and reject incomplete transfers
                     byte[] reqBody = new byte[0];
                     if (method == "POST" && contentLength > 0)
                     {
@@ -269,6 +391,11 @@ namespace SiiPhotoStudioM5
                             int n = ns.Read(reqBody, offset, reqBody.Length - offset);
                             if (n <= 0) break;
                             offset += n;
+                        }
+                        if (offset != reqBody.Length)
+                        {
+                            WriteResponse(ns, 400, "Bad Request", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Incomplete upload\"}"), "no-store", false);
+                            return;
                         }
                     }
 
@@ -290,9 +417,8 @@ namespace SiiPhotoStudioM5
 
                     if (string.Equals(target, "/__desktop_info", StringComparison.OrdinalIgnoreCase))
                     {
-                        string defDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SII_LAB_成片");
-                        try { Directory.CreateDirectory(defDir); } catch { }
-                        string json = "{\"ok\":true,\"dir\":\"" + JsonEscape(defDir) + "\"}";
+                        try { Directory.CreateDirectory(defaultOutDir); } catch { }
+                        string json = "{\"ok\":true,\"dir\":\"" + JsonEscape(defaultOutDir) + "\"}";
                         WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), "no-store", isHead);
                         return;
                     }
@@ -302,6 +428,10 @@ namespace SiiPhotoStudioM5
                         string initialDir = "";
                         query.TryGetValue("dir", out initialDir);
                         string chosen = PickFolderSta(initialDir);
+                        if (!string.IsNullOrEmpty(chosen))
+                        {
+                            lock (dirLock) { allowedOutDir = chosen; }
+                        }
                         string json = !string.IsNullOrEmpty(chosen)
                             ? "{\"ok\":true,\"dir\":\"" + JsonEscape(chosen) + "\"}"
                             : "{\"ok\":false,\"cancelled\":true}";
@@ -313,20 +443,28 @@ namespace SiiPhotoStudioM5
                     {
                         string dir = "";
                         string name = "";
+                        string uniqStr = "";
                         query.TryGetValue("dir", out dir);
                         query.TryGetValue("name", out name);
+                        query.TryGetValue("unique", out uniqStr);
                         string safeName = string.IsNullOrEmpty(name) ? "" : Path.GetFileName(name);
-                        if (string.IsNullOrEmpty(dir) || !Path.IsPathRooted(dir) || string.IsNullOrEmpty(safeName))
+                        string ext = string.IsNullOrEmpty(safeName) ? "" : Path.GetExtension(safeName);
+                        if (string.IsNullOrEmpty(safeName) || !AllowedSaveExts.Contains(ext))
                         {
-                            WriteResponse(ns, 400, "Bad Request", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Invalid path\"}"), "no-store", false);
+                            WriteResponse(ns, 403, "Forbidden", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Disallowed file type\"}"), "no-store", false);
+                            return;
+                        }
+                        if (!IsAllowedDirectory(dir))
+                        {
+                            WriteResponse(ns, 403, "Forbidden", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Disallowed output directory\"}"), "no-store", false);
                             return;
                         }
                         try
                         {
-                            Directory.CreateDirectory(dir);
-                            string fullPath = Path.Combine(dir, safeName);
-                            File.WriteAllBytes(fullPath, reqBody);
-                            string json = "{\"ok\":true,\"path\":\"" + JsonEscape(fullPath) + "\"}";
+                            bool makeUnique = (uniqStr == "1");
+                            string savedName = WriteBytesAtomic(dir, safeName, reqBody, makeUnique);
+                            string fullPath = Path.Combine(dir, savedName);
+                            string json = "{\"ok\":true,\"name\":\"" + JsonEscape(savedName) + "\",\"path\":\"" + JsonEscape(fullPath) + "\"}";
                             WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), "no-store", false);
                         }
                         catch (Exception ex)
@@ -341,11 +479,13 @@ namespace SiiPhotoStudioM5
                     {
                         string dir = "";
                         query.TryGetValue("dir", out dir);
-                        if (!string.IsNullOrEmpty(dir) && Path.IsPathRooted(dir))
+                        if (!IsAllowedDirectory(dir))
                         {
-                            try { Directory.CreateDirectory(dir); } catch { }
-                            try { Process.Start("explorer.exe", "\"" + dir + "\""); } catch { }
+                            WriteResponse(ns, 403, "Forbidden", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Disallowed directory\"}"), "no-store", false);
+                            return;
                         }
+                        try { Directory.CreateDirectory(dir); } catch { }
+                        try { Process.Start("explorer.exe", "\"" + dir + "\""); } catch { }
                         WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), "no-store", false);
                         return;
                     }
@@ -569,7 +709,7 @@ namespace SiiPhotoStudioM5
             return null;
         }
 
-        private static string HttpProbe(int port, string path, out int statusCode, out string contentType, out int bodyLen)
+        private static string HttpProbe(int port, string path, string method, string hostOverride, string tokenHdr, out int statusCode, out string contentType, out int bodyLen)
         {
             statusCode = 0;
             contentType = "";
@@ -580,8 +720,13 @@ namespace SiiPhotoStudioM5
                 c.SendTimeout = 5000;
                 using (NetworkStream ns = c.GetStream())
                 {
-                    byte[] req = Encoding.ASCII.GetBytes(
-                        string.Format("GET {0} HTTP/1.1\r\nHost: 127.0.0.1:{1}\r\nConnection: close\r\n\r\n", path, port));
+                    string host = string.IsNullOrEmpty(hostOverride) ? ("127.0.0.1:" + port) : hostOverride;
+                    StringBuilder reqSb = new StringBuilder();
+                    reqSb.AppendFormat("{0} {1} HTTP/1.1\r\nHost: {2}\r\n", method, path, host);
+                    if (!string.IsNullOrEmpty(tokenHdr)) reqSb.AppendFormat("X-SII-Token: {0}\r\n", tokenHdr);
+                    if (method == "POST") reqSb.Append("Content-Length: 0\r\n");
+                    reqSb.Append("Connection: close\r\n\r\n");
+                    byte[] req = Encoding.ASCII.GetBytes(reqSb.ToString());
                     ns.Write(req, 0, req.Length);
                     ns.Flush();
                     using (MemoryStream ms = new MemoryStream())
@@ -635,17 +780,23 @@ namespace SiiPhotoStudioM5
 
                     string[][] checks = new string[][]
                     {
-                        new string[] { "/", "200", "text/html" },
-                        new string[] { "/src/css/theme_v5.css?v=5.1.1", "200", "text/css" },
-                        new string[] { "/src/css/mobile_v5.css?v=5.1.1", "200", "text/css" },
-                        new string[] { "/src/js/main.js?v=5.1.1", "200", "javascript" },
-                        new string[] { "/src/js/mobile.js?v=5.1.1", "200", "javascript" },
-                        new string[] { "/sw.js", "200", "javascript" },
-                        new string[] { "/assets/watermarks/clean_wm_white.png", "200", "image/png" },
-                        new string[] { "/assets/icons/apple-touch-icon.png", "200", "image/png" },
-                        new string[] { "/assets/demo/auditorium.jpg", "200", "image/jpeg" },
-                        new string[] { "/__ping", "204", "text/plain" },
-                        new string[] { "/__desktop_info", "200", "application/json" }
+                        new string[] { "/", "GET", null, null, "200", "text/html" },
+                        new string[] { "/src/css/theme_v5.css?v=5.1.1", "GET", null, null, "200", "text/css" },
+                        new string[] { "/src/css/mobile_v5.css?v=5.1.1", "GET", null, null, "200", "text/css" },
+                        new string[] { "/src/js/main.js?v=5.1.1", "GET", null, null, "200", "javascript" },
+                        new string[] { "/src/js/mobile.js?v=5.1.1", "GET", null, null, "200", "javascript" },
+                        new string[] { "/src/js/workers/cull-worker.js", "GET", null, null, "200", "javascript" },
+                        new string[] { "/sw.js", "GET", null, null, "200", "javascript" },
+                        new string[] { "/assets/watermarks/clean_wm_white.png", "GET", null, null, "200", "image/png" },
+                        new string[] { "/assets/icons/apple-touch-icon.png", "GET", null, null, "200", "image/png" },
+                        new string[] { "/assets/demo/auditorium.jpg", "GET", null, null, "200", "image/jpeg" },
+                        new string[] { "/__ping", "GET", null, srv.ApiToken, "204", "text/plain" },
+                        new string[] { "/__desktop_info", "GET", null, srv.ApiToken, "200", "application/json" },
+                        // Security assertions
+                        new string[] { "/__ping", "GET", null, null, "403", "application/json" },
+                        new string[] { "/", "GET", "evil.example.com", null, "403", "text/plain" },
+                        new string[] { "/__save_file?dir=C%3A%5CWindows%5CTemp&name=evil.bat", "POST", null, srv.ApiToken, "403", "application/json" },
+                        new string[] { "/__save_file?dir=C%3A%5CWindows%5CTemp&name=ok.jpg", "POST", null, srv.ApiToken, "403", "application/json" }
                     };
 
                     foreach (string[] chk in checks)
@@ -653,17 +804,17 @@ namespace SiiPhotoStudioM5
                         int code;
                         string ct;
                         int len;
-                        string err = HttpProbe(srv.Port, chk[0], out code, out ct, out len);
+                        string err = HttpProbe(srv.Port, chk[0], chk[1], chk[2], chk[3], out code, out ct, out len);
                         if (err != null) throw new Exception(chk[0] + " probe error: " + err);
-                        int expectCode = int.Parse(chk[1]);
+                        int expectCode = int.Parse(chk[4]);
                         if (code != expectCode) throw new Exception(chk[0] + " expected " + expectCode + ", got " + code);
-                        if (ct.IndexOf(chk[2], StringComparison.OrdinalIgnoreCase) < 0)
+                        if (ct.IndexOf(chk[5], StringComparison.OrdinalIgnoreCase) < 0)
                             throw new Exception(chk[0] + " unexpected Content-Type: " + ct);
                         if (expectCode == 200 && len <= 0) throw new Exception(chk[0] + " returned empty body");
-                        log.AppendFormat("CHECK_OK {0} -> {1} ({2}, {3}B)\r\n", chk[0], code, ct, len);
+                        log.AppendFormat("CHECK_OK {0} {1} -> {2} ({3}, {4}B)\r\n", chk[1], chk[0], code, ct, len);
                     }
 
-                    log.AppendFormat("SELFTEST_OK resources={0} port={1}\r\n", srv.ResourceCount, srv.Port);
+                    log.AppendFormat("SELFTEST_OK resources={0} port={1} security=PASS\r\n", srv.ResourceCount, srv.Port);
                 }
 
                 string msg = log.ToString();
@@ -707,7 +858,7 @@ namespace SiiPhotoStudioM5
                     }
                     else
                     {
-                        MessageBox.Show("萨传修图水印助手 M-5.0 已在运行中。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show("萨传修图水印助手 M-5.1 已在运行中。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                     return 0;
                 }
@@ -717,7 +868,7 @@ namespace SiiPhotoStudioM5
                     using (EmbeddedServer srv = new EmbeddedServer())
                     {
                         srv.Start(true);
-                        string url = string.Format("http://127.0.0.1:{0}/?desktop=1&boot={1}", srv.Port, DateTime.UtcNow.Ticks);
+                        string url = string.Format("http://127.0.0.1:{0}/?desktop=1&token={1}&boot={2}", srv.Port, srv.ApiToken, DateTime.UtcNow.Ticks);
                         Process browserProc = LaunchBrowserApp(url);
 
                         DateTime startUtc = DateTime.UtcNow;
@@ -760,7 +911,7 @@ namespace SiiPhotoStudioM5
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("启动失败：" + ex.Message, "萨传修图水印助手 M-5.0", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("启动失败：" + ex.Message, "萨传修图水印助手 M-5.1", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return 1;
                 }
             }
