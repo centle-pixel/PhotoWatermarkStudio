@@ -1159,3 +1159,84 @@ html.light .preview-frame {
   opacity: 0; pointer-events: none; transition: all .2s ease; z-index: 200;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Native-style darkroom right-click context menu (zero GPU blur overhead) */
+.ctx-menu {
+  position: fixed;
+  min-width: 196px;
+  max-width: 248px;
+  background: var(--well-lcd, #1c1a17);
+  border: 1px solid #3c3730;
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 14px 36px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.04);
+  z-index: 400;
+  display: none;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--ink-main, #ece7df);
+}
+html.light .ctx-menu {
+  background: #f5f2ec;
+  border-color: #c8c1b4;
+  box-shadow: 0 12px 28px rgba(40,34,26,0.22);
+  color: #24211c;
+}
+.ctx-menu.show { display: block; }
+.ctx-hdr {
+  padding: 4px 9px 5px;
+  font-size: 10.5px;
+  color: var(--ink-dim, #9c958a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  margin-bottom: 3px;
+}
+html.light .ctx-hdr { border-bottom-color: rgba(0,0,0,0.08); }
+.ctx-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  text-align: left;
+  cursor: default;
+}
+.ctx-item:hover { background: var(--amber, #df9646); color: #161412; }
+.ctx-item:hover .ctx-kbd { color: rgba(22,20,18,0.72); }
+.ctx-item.is-active .ctx-lbl::before { content: '✓ '; font-weight: 700; }
+.ctx-item.is-danger:hover { background: #b8423f; color: #fff; }
+.ctx-item.is-danger:hover .ctx-kbd { color: rgba(255,255,255,0.8); }
+.ctx-item:disabled { opacity: 0.38; pointer-events: none; }
+.ctx-kbd {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-dim, #9a9387);
+  letter-spacing: 0.2px;
+}
+.ctx-sep {
+  height: 1px;
+  background: rgba(255,255,255,0.08);
+  margin: 4px 6px;
+}
+html.light .ctx-sep { background: rgba(0,0,0,0.09); }
+
+/* Desktop app mode: native arrow cursor instead of web hand pointers */
+body.desktop-app .btn,
+body.desktop-app .top-toggle,
+body.desktop-app .seg-btn,
+body.desktop-app .pbtn,
+body.desktop-app .ctab,
+body.desktop-app .hw-pill,
+body.desktop-app .mini-flag,
+body.desktop-app .cp-chip,
+body.desktop-app .sec-head.collapsible,
+body.desktop-app .thumb-item,
+body.desktop-app .dial { cursor: default; }
