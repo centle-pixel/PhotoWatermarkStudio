@@ -94,7 +94,8 @@ async function encodeWithCap(canvas, spec, maxKB) {
 
   // Proportional downscale fallback (primary volume control for lossless PNG, fallback for lossy formats)
   let scale = 0.85;
-  let cur = canvas;
+  let lastW = canvas.width;
+  let lastH = canvas.height;
   const downQuality = actualSpec.lossy ? 0.82 : undefined;
   while (scale >= 0.35) {
     const sc = document.createElement('canvas');
@@ -102,24 +103,27 @@ async function encodeWithCap(canvas, spec, maxKB) {
     sc.height = Math.max(320, Math.round(canvas.height * scale));
     sc.getContext('2d').drawImage(canvas, 0, 0, sc.width, sc.height);
     const b = await canvasToBlob(sc, actualSpec.mime, downQuality);
+    lastW = sc.width;
+    lastH = sc.height;
+    sc.width = 0;
+    sc.height = 0;
     if (b && (b.size <= limitBytes || scale <= 0.38)) {
       return {
         blob: b,
-        width: sc.width,
-        height: sc.height,
+        width: lastW,
+        height: lastH,
         ext: actualSpec.ext,
         mime: actualSpec.mime,
         label: actualSpec.label,
         fallbackNotice,
       };
     }
-    cur = sc;
     scale -= 0.15;
   }
   return {
     blob: best,
-    width: cur.width,
-    height: cur.height,
+    width: lastW,
+    height: lastH,
     ext: actualSpec.ext,
     mime: actualSpec.mime,
     label: actualSpec.label,
@@ -154,14 +158,25 @@ function triggerZipDownload(entries, filename) {
   triggerBlobDownload(createZipBlob(entries), filename);
 }
 
-async function saveDesktopFile(dir, name, bytes) {
-  const url = `/__save_file?dir=${encodeURIComponent(dir)}&name=${encodeURIComponent(name)}`;
+function csvEsc(v) {
+  let s = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+async function saveDesktopFile(dir, name, bytes, autoUnique = true) {
+  const token = typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('token') || '') : '';
+  const url = `/__save_file?dir=${encodeURIComponent(dir)}&name=${encodeURIComponent(name)}&unique=${autoUnique ? '1' : '0'}`;
+  const headers = { 'Content-Type': 'application/octet-stream' };
+  if (token) headers['X-SII-Token'] = token;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
+    headers,
     body: bytes,
   });
   if (!res.ok) throw new Error(`写入文件失败: ${name} (${res.status})`);
+  return await res.json().catch(() => ({ ok: true, name }));
 }
 
 export async function runBatchExport({
@@ -211,6 +226,7 @@ export async function runBatchExport({
   let partIdx = 1;
   let exported = 0;
   let fallbackNotice = '';
+  const failed = [];
 
   // Reuse ONE offscreen WebGL2 export context across the entire batch (no driver churn on 200-400 photos)
   const session = gpuEngine.createExportSession();
@@ -220,64 +236,74 @@ export async function runBatchExport({
       const p = photos[i];
       if (onProgress) onProgress(i, photos.length, p.name);
 
-      const srcBlob = p.file || (await fetch(p.src).then((r) => r.blob()));
-      const bmp = await createImageBitmap(srcBlob);
-      const origSize = `${bmp.width}x${bmp.height}`;
+      let canvas = null;
+      let bmp = null;
+      try {
+        const srcBlob = p.file || (await fetch(p.src).then((r) => r.blob()));
+        bmp = await createImageBitmap(srcBlob, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(srcBlob));
+        const origSize = `${bmp.width}x${bmp.height}`;
 
-      const { tone, autoEvDelta, autoWarmDelta, cropRatio, cropRect, isOverridden, skipWm } = getPhotoRenderState(p);
-      let canvas = session.render(bmp, tone, curveRGBA, lut2D, lutSize, lutStrength, autoEvDelta, autoWarmDelta, maxEdge);
-      bmp.close();
+        const { tone, autoEvDelta, autoWarmDelta, cropRatio, cropRect, isOverridden, skipWm } = getPhotoRenderState(p);
+        canvas = session.render(bmp, tone, curveRGBA, lut2D, lutSize, lutStrength, autoEvDelta, autoWarmDelta, maxEdge);
+        bmp.close();
+        bmp = null;
 
-      // Real free or aspect-ratio crop before watermarking so watermark lands inside cropped frame
-      const rect = computeCropRect(canvas.width, canvas.height, cropRatio, cropRect);
-      if (rect.x > 0.001 || rect.y > 0.001 || rect.w < 0.999 || rect.h < 0.999) {
-        const sx = Math.max(0, Math.min(canvas.width - 1, Math.round(canvas.width * rect.x)));
-        const sy = Math.max(0, Math.min(canvas.height - 1, Math.round(canvas.height * rect.y)));
-        const cw = Math.min(canvas.width - sx, Math.max(32, Math.round(canvas.width * rect.w)));
-        const ch = Math.min(canvas.height - sy, Math.max(32, Math.round(canvas.height * rect.h)));
-        const cropped = document.createElement('canvas');
-        cropped.width = cw;
-        cropped.height = ch;
-        cropped.getContext('2d').drawImage(canvas, sx, sy, cw, ch, 0, 0, cw, ch);
-        canvas.width = 0; canvas.height = 0;
-        canvas = cropped;
-      }
-
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      const wmRes = watermarkEngine.composite(ctx, canvas.width, canvas.height, wmConfig, skipWm);
-      const encoded = await encodeWithCap(canvas, spec, maxKB);
-      if (encoded.fallbackNotice) fallbackNotice = encoded.fallbackNotice;
-      let bytes = new Uint8Array(await encoded.blob.arrayBuffer());
-      if (encoded.mime === 'image/jpeg') {
-        bytes = injectSafeExifJpeg(bytes, p.exif, exifMode);
-      }
-
-      const outName = uniqueName(p.name, encoded.ext, usedNames);
-      if (useDesktopDir) {
-        await saveDesktopFile(desktopDir, outName, bytes);
-      } else if (dirHandle) {
-        const fh = await dirHandle.getFileHandle(outName, { create: true });
-        const wr = await fh.createWritable();
-        await wr.write(bytes);
-        await wr.close();
-      } else if (effectiveDest === 'share') {
-        shareFiles.push(new File([bytes], outName, { type: encoded.mime }));
-        zipEntries.push({ name: outName, data: bytes });
-      } else {
-        zipEntries.push({ name: outName, data: bytes });
-        if (photos.length === 1) {
-          shareFiles.push(new File([bytes], outName, { type: encoded.mime }));
+        // Real free or aspect-ratio crop before watermarking so watermark lands inside cropped frame
+        const rect = computeCropRect(canvas.width, canvas.height, cropRatio, cropRect);
+        if (rect.x > 0.001 || rect.y > 0.001 || rect.w < 0.999 || rect.h < 0.999) {
+          const sx = Math.max(0, Math.min(canvas.width - 1, Math.round(canvas.width * rect.x)));
+          const sy = Math.max(0, Math.min(canvas.height - 1, Math.round(canvas.height * rect.y)));
+          const cw = Math.min(canvas.width - sx, Math.max(32, Math.round(canvas.width * rect.w)));
+          const ch = Math.min(canvas.height - sy, Math.max(32, Math.round(canvas.height * rect.h)));
+          const cropped = document.createElement('canvas');
+          cropped.width = cw;
+          cropped.height = ch;
+          cropped.getContext('2d').drawImage(canvas, sx, sy, cw, ch, 0, 0, cw, ch);
+          canvas.width = 0; canvas.height = 0;
+          canvas = cropped;
         }
+
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const wmRes = watermarkEngine.composite(ctx, canvas.width, canvas.height, wmConfig, skipWm);
+        const encoded = await encodeWithCap(canvas, spec, maxKB);
+        if (encoded.fallbackNotice) fallbackNotice = encoded.fallbackNotice;
+        let bytes = new Uint8Array(await encoded.blob.arrayBuffer());
+        if (encoded.mime === 'image/jpeg') {
+          bytes = injectSafeExifJpeg(bytes, p.exif, exifMode);
+        }
+
+        let outName = uniqueName(p.name, encoded.ext, usedNames);
+        if (useDesktopDir) {
+          const saved = await saveDesktopFile(desktopDir, outName, bytes, true);
+          if (saved?.name) outName = saved.name;
+        } else if (dirHandle) {
+          const fh = await dirHandle.getFileHandle(outName, { create: true });
+          const wr = await fh.createWritable();
+          await wr.write(bytes);
+          await wr.close();
+        } else if (effectiveDest === 'share') {
+          shareFiles.push(new File([bytes], outName, { type: encoded.mime }));
+          zipEntries.push({ name: outName, data: bytes });
+        } else {
+          zipEntries.push({ name: outName, data: bytes });
+          if (photos.length === 1) {
+            shareFiles.push(new File([bytes], outName, { type: encoded.mime }));
+          }
+        }
+
+        const wmLabel = wmRes.visible ? (wmRes.usedWhite ? '白' : '黑') : '无';
+        const exifLabel = exifMode === 'strip' ? '全剥离' : exifMode === 'copyright' ? '仅版权' : '安全白名单';
+        const recipeLabel = isOverridden ? `${recipeName}（单张微调）` : recipeName;
+        csvRows.push([outName, encoded.label, origSize, `${encoded.width}x${encoded.height}`, (bytes.byteLength / 1024).toFixed(1), wmLabel, recipeLabel, exifLabel].map(csvEsc).join(','));
+        exported++;
+      } catch (err) {
+        const msg = err?.message || String(err);
+        failed.push({ name: p.name, error: msg });
+        csvRows.push([p.name, 'FAIL', '-', '-', '0', '-', '-', msg].map(csvEsc).join(','));
+      } finally {
+        if (bmp) { try { bmp.close(); } catch {} }
+        if (canvas) { canvas.width = 0; canvas.height = 0; }
       }
-
-      const wmLabel = wmRes.visible ? (wmRes.usedWhite ? '白' : '黑') : '无';
-      const exifLabel = exifMode === 'strip' ? '全剥离' : exifMode === 'copyright' ? '仅版权' : '安全白名单';
-      const recipeLabel = isOverridden ? `${recipeName}（单张微调）` : recipeName;
-      csvRows.push(`${outName},${encoded.label},${origSize},${encoded.width}x${encoded.height},${(bytes.byteLength / 1024).toFixed(1)},${wmLabel},${recipeLabel},${exifLabel}`);
-      exported++;
-
-      // Free backing canvas immediately
-      canvas.width = 0; canvas.height = 0;
 
       // Chunked ZIP flush to prevent mobile browser OOM on large rolls
       if (effectiveDest === 'batch-zip' && zipEntries.length >= BATCH_CHUNK && i < photos.length - 1) {
@@ -326,20 +352,20 @@ export async function runBatchExport({
   // Write UTF-8 BOM manifest CSV (or direct single-image download when exporting 1 photo)
   const csvBytes = new TextEncoder().encode('\uFEFF' + csvRows.join('\r\n'));
   if (useDesktopDir) {
-    await saveDesktopFile(desktopDir, '导出清单.csv', csvBytes);
+    await saveDesktopFile(desktopDir, '导出清单.csv', csvBytes, false);
     if (onProgress) onProgress(exported, photos.length, '完成');
-    return { exported, mode: 'desktop-folder', outDir: desktopDir, fallbackNotice };
+    return { exported, failed, mode: 'desktop-folder', outDir: desktopDir, fallbackNotice };
   } else if (dirHandle) {
     const cfh = await dirHandle.getFileHandle('导出清单.csv', { create: true });
     const cwr = await cfh.createWritable();
     await cwr.write(csvBytes);
     await cwr.close();
     if (onProgress) onProgress(exported, photos.length, '完成');
-    return { exported, mode: 'folder', dirHandle, fallbackNotice };
+    return { exported, failed, mode: 'folder', dirHandle, fallbackNotice };
   } else if (zipEntries.length === 1 && shareFiles.length === 1 && partIdx === 1) {
     triggerBlobDownload(shareFiles[0], shareFiles[0].name);
     if (onProgress) onProgress(exported, photos.length, '完成');
-    return { exported, mode: 'file', fallbackNotice };
+    return { exported, failed, mode: 'file', fallbackNotice };
   } else if (zipEntries.length > 0) {
     zipEntries.push({ name: partIdx > 1 ? `导出清单_part${partIdx}.csv` : '导出清单.csv', data: csvBytes });
     const zipName = partIdx > 1
@@ -349,5 +375,5 @@ export async function runBatchExport({
   }
 
   if (onProgress) onProgress(exported, photos.length, '完成');
-  return { exported, mode: partIdx > 1 ? 'batch-zip' : 'zip', fallbackNotice };
+  return { exported, failed, mode: partIdx > 1 ? 'batch-zip' : 'zip', fallbackNotice };
 }

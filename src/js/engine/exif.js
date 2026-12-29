@@ -52,6 +52,7 @@ export function parseExifFromBuffer(buffer) {
     dateTimeStr: '',
     timestamp: null,
     orientation: 1,
+    colorSpace: 1,
     summary: '',
   };
   try {
@@ -97,6 +98,7 @@ export function parseExifFromBuffer(buffer) {
                 else if (tag === 0x8827 && type === 3) result.iso = view.getUint16(valOff, le);
                 else if (tag === 0x9003 && type === 2) result.dateTimeStr = readAscii(view, dataOff, cnt);
                 else if (tag === 0x920A && type === 5) result.focalLength = readRational(view, dataOff, le);
+                else if (tag === 0xA001 && type === 3) result.colorSpace = view.getUint16(valOff, le);
               }
             }
           };
@@ -135,7 +137,7 @@ function buildSafeApp1Segment(info, mode) {
     arr.push({ tag, type: 5, data: buf });
   };
 
-  pushStr(ifd0, 0x0131, 'SII LAB M-5.0');
+  pushStr(ifd0, 0x0131, 'SII LAB M-5.1');
   pushStr(ifd0, 0x8298, 'DUFE-SII Photography');
 
   if (mode === 'whitelist' && info) {
@@ -147,7 +149,7 @@ function buildSafeApp1Segment(info, mode) {
     if (info.iso > 0) pushShort(exifIfd, 0x8827, info.iso);
     if (info.dateTimeStr) pushStr(exifIfd, 0x9003, info.dateTimeStr);
     if (info.focalLength > 0) pushRat(exifIfd, 0x920A, info.focalLength * 100, 100);
-    pushShort(exifIfd, 0xA001, 1); // sRGB
+    pushShort(exifIfd, 0xA001, info.colorSpace === 2 ? 2 : 1);
   }
 
   ifd0.sort((a, b) => a.tag - b.tag);

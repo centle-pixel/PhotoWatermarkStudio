@@ -18,8 +18,7 @@ export class WorkerPool {
   constructor(size) {
     const isMob = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
     const defaultSize = isMob ? 2 : Math.min(Math.max(2, (navigator.hardwareConcurrency || 4) - 1), 4);
-    this.size = size || defaultSize;
-    this.size = size;
+    this.size = Math.max(1, size || defaultSize);
     this.workers = [];
     this.queue = [];       // high & normal priority
     this.lowQueue = [];    // background proxy generation (yields to foreground)
@@ -32,7 +31,7 @@ export class WorkerPool {
 
     if (this.supported) {
       try {
-        for (let i = 0; i < size; i++) {
+        for (let i = 0; i < this.size; i++) {
           const w = new Worker('src/js/workers/cull-worker.js', { type: 'module' });
           const slot = { worker: w, busy: false };
           w.onmessage = (e) => {
